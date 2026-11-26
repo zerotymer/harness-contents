@@ -1,1 +1,2 @@
 0bfe4d92-df24-4bbe-83a6-27db47e0c49e | 0001 프로젝트 골격과 기술 선택 완료 (Node+TS, Hono, node:sqlite, Biome, node:test, /health) | 2026-11-24 07:43:05 +0000
+17a5f632-a204-40d8-b4fa-680fa5a5a2af | 0002 저장 계층 완료 (SQLite WAL 스키마·마이그레이션, sha256 blob, 정규화, 대소문자 무시 고유 제약, 크기 제한, 단위 테스트) | 2026-11-26 10:36:07 +0000

@@ -17,7 +17,7 @@ Node 24.15 이상이 TypeScript 소스를 바로 실행한다(타입 제거 방�
 ```sh
 npm install
 npm run dev          # node --watch src/main.ts
-npm start            # node src/main.ts (HCS_BIND=host:port, 기본 127.0.0.1:7878)
+npm start            # node src/main.ts (HCS_BIND=host:port, 기본 127.0.0.1:7878; HCS_DB_PATH, 기본 data/hcs.db)
 npm run typecheck    # tsc --noEmit
 npm run lint         # biome check .   (포맷 적용은 npm run format)
 npm test             # node --test 'src/**/*.test.ts'
@@ -31,9 +31,11 @@ node --test --test-name-pattern='health' 'src/**/*.test.ts'   # 이름으로 고
 ## 코드 구조
 
 - `src/main.ts` — 프로세스 시작점: 설정을 읽고 `@hono/node-server`로 Hono 앱을 띄운다.
-- `src/config.ts` — `HCS_*` 환경변수에서 읽는 설정.
+- `src/config.ts` — `HCS_*` 환경변수에서 읽는 설정(`HCS_BIND`, `HCS_DB_PATH`, 크기 제한 `HCS_MAX_*`).
 - `src/http/app.ts` — `createApp()`이 Hono 앱을 만든다. REST(`/v1`), MCP, 웹 UI API(`/ui/api`)는 추가될 때 여기에 붙인다.
-- 예정(지시서 기준): `src/storage/`(`node:sqlite` 기반 SQLite), `src/domain/`(항목·리비전·태그), `src/auth/`, `src/mcp/`, 웹 UI.
+- `src/storage/` — `node:sqlite` 기반 SQLite(`DatabaseSync`, Node 24.22에는 새 이름 `Database`가 없다). `schema.ts`는 추가만 하는 마이그레이션(적용된 것은 고치지 않는다), `db.ts`는 DB 열기(WAL, 외래 키)와 savepoint 기반 `transaction()`, `normalize.ts`는 명세 §4-1 이름 규칙(NFC, 대소문자 무시 `*_key` 열), `limits.ts`는 §7-1 크기 제한, `store.ts`는 데이터 접근 클래스다. 업무 규칙(frontmatter, 버전 태그 자동화, 권한)은 여기가 아니라 도메인 계층에 둔다.
+- `src/domain/` — 접점·권한과 무관한 명세 §4 콘텐츠 규칙: `items.ts`(`ContentService`: `If-Match`를 쓰는 생성·저장·되돌리기, 버전 태그 자동화, 스킬 검증, 검색, 소프트 삭제, 복제), `frontmatter.ts`(`yaml` 패키지로 YAML frontmatter 파싱, `tags`/`version`과 자유 속성 분리), `address.ts`(`<저장소>/<항목>[@<ref>]`, `ADDRESS_PATTERN`), `etag.ts`(`"<항목>@<리비전>"`). 오류는 고정 `code`를 가진 `ValidationError`(`not_found`, `precondition_required`, `precondition_failed`, `invalid_*`, `limit_exceeded`)이며 상태 코드 매핑은 접점이 한다. 호출자가 토큰이 읽을 수 있는 저장소 목록을 넘기고 쓰기 권한은 직접 확인한다.
+- 예정(지시서 기준): `src/auth/`, `src/mcp/`, 웹 UI.
 
 ## 이 서비스는 무엇인가
 
@@ -46,7 +48,7 @@ node --test --test-name-pattern='health' 'src/**/*.test.ts'   # 이름으로 고
 - 서버 프로그램 하나, admin 한 명(v1). 같은 핸들러와 권한 검사 위에 접점 셋: 웹 UI(사람의 기본 접점), REST API v1, MCP(읽기 도구, `write` 토큰이면 쓰기 도구도).
 - 토큰은 서버가 발급하고 해시만 저장한다. 프로젝트 토큰(`read` 또는 `write`)과 admin 토큰이 있다. 토큰 없이는 `public` 저장소만 읽을 수 있다. 권한 없음과 없음은 REST와 웹 UI API에서 같은 `404`(MCP는 `401`, 아래 참고).
 - 속성: md frontmatter의 자유 key-value + 고정 `tags`, `version`. 기본으로 `latest`를 읽고 `ref`로 태그나 리비전을 고른다. `ETag`는 리비전을 가리키고, 쓰기는 `If-Match`가 필요하다.
-- 항목 주소는 `<저장소 UUID>/<항목 UUID>@<ref>`이며, `@`가 없으면 `latest`다. 별칭은 검색 전용(중복 허용)이고, 식별자·경로·별칭·태그는 대소문자를 구분하지 않는다. frontmatter의 `version`이 바뀌면 버전 태그가 자동으로 생긴다. 삭제는 소프트 삭제. 재사용은 주로 복제(fork)로 한다.
+- 항목 주소는 `<저장소 UUID>/<항목 UUID>@<ref>`이며, `@`가 없으면 `latest`다. 별칭은 검색 전용(중복 허용)이고, 식별자·경로·별칭·태그는 대소문자를 구분하지 않는다. 버전 태그는 docker 태그처럼 동작한다: frontmatter `version: X`로 저장하면 태그 `X`가 새 리비전을 가리킨다(생성 또는 이동). 고정 참조는 리비전 번호다. 삭제는 소프트 삭제. 재사용은 주로 복제(fork)로 한다.
 - 저장: SQLite(WAL) + sha256 내용 주소 텍스트 본문. admin은 환경변수 `HCS_ADMIN_PASSWORD`로 로그인해 서버가 자동 생성한, 만료가 있는 admin 토큰(Bearer 헤더)을 받는다. 비밀번호는 저장하지 않는다. admin 토큰은 웹 UI 전용(`/ui/api/*`, REST·MCP는 거부), 12시간, 로테이션 없음. 프로젝트 토큰은 로테이션하지 않으며 만료일(무기한 가능)은 생성 시 정하고, admin이 폐기할 수 있다. 관리 기능은 웹 UI에만 있다. 인증 실패는 fail2ban용 고정 형식 한 줄로 로그에 남긴다(명세 §8-1). 삭제는 소프트 삭제만. 구현은 Node + TypeScript(기술 스택은 명세 §11).
 - MCP: `POST /mcp`의 Streamable HTTP, 세션 없음(MCP 명세 2026-07-28). 여기서의 인증 실패는 REST의 `404`와 달리 표준 `401` + `WWW-Authenticate: Bearer realm="hcs", error="invalid_token"`(RFC 6750)으로 응답한다. `Origin`은 `HCS_ALLOWED_ORIGINS`로 검사한다(403). MCP 명세가 개정되면 다시 확인한다.
 - 카탈로그 JSON과 클라이언트 초기 구성(구 §8-1)은 폐기했다.

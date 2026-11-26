@@ -17,7 +17,7 @@ Node ≥ 24.15 runs the TypeScript sources directly (type stripping) — there i
 ```sh
 npm install
 npm run dev          # node --watch src/main.ts
-npm start            # node src/main.ts (HCS_BIND=host:port, default 127.0.0.1:7878)
+npm start            # node src/main.ts (HCS_BIND=host:port, default 127.0.0.1:7878; HCS_DB_PATH, default data/hcs.db)
 npm run typecheck    # tsc --noEmit
 npm run lint         # biome check .   (npm run format to apply formatting)
 npm test             # node --test 'src/**/*.test.ts'
@@ -31,9 +31,11 @@ Tests use `node:test` + `node:assert`; HTTP handlers are tested in-process with 
 ## Code layout
 
 - `src/main.ts` — process entry: loads config, starts the Hono app on `@hono/node-server`.
-- `src/config.ts` — configuration from `HCS_*` environment variables.
+- `src/config.ts` — configuration from `HCS_*` environment variables (`HCS_BIND`, `HCS_DB_PATH`, size limits `HCS_MAX_*`).
 - `src/http/app.ts` — `createApp()` builds the Hono app; REST (`/v1`), MCP and web UI API (`/ui/api`) are mounted here as they are added.
-- Planned (per instructions): `src/storage/` (SQLite via `node:sqlite`), `src/domain/` (items, revisions, tags), `src/auth/`, `src/mcp/`, and the web UI.
+- `src/storage/` — SQLite via `node:sqlite` (`DatabaseSync`; Node 24.22 lacks the newer `Database` name). `schema.ts` holds append-only migrations (never edit an applied one); `db.ts` opens the DB (WAL, foreign keys) and provides savepoint-based `transaction()`; `normalize.ts` implements the naming rules of spec §4-1 (NFC, case-insensitive `*_key` columns); `limits.ts` the §7-1 size limits; `store.ts` is the data-access class. Business rules (frontmatter, version-tag automation, permissions) belong to the domain layer, not here.
+- `src/domain/` — content rules of spec §4, independent of entry points and permissions: `items.ts` (`ContentService`: create/save/revert with `If-Match`, version-tag automation, skill validation, search, soft delete, fork), `frontmatter.ts` (YAML frontmatter via the `yaml` package; `tags`/`version` vs free attributes), `address.ts` (`<repo>/<item>[@<ref>]`, `ADDRESS_PATTERN`), `etag.ts` (`"<item>@<rev>"`). Errors are `ValidationError` with a stable `code` (`not_found`, `precondition_required`, `precondition_failed`, `invalid_*`, `limit_exceeded`); entry points map codes to statuses. Callers pass the repositories a token may read and check write access themselves.
+- Planned (per instructions): `src/auth/`, `src/mcp/`, and the web UI.
 
 ## What this service is
 
@@ -46,7 +48,7 @@ Key terms: a **content repository** is the unit of sharing and visibility (`priv
 - One server program, one admin (v1). Three entry points over the same handlers and permission checks: web UI (default for humans), REST API v1, MCP (read tools, plus write tools for write tokens).
 - Tokens are issued by the server and stored only as hashes: project tokens with `read` or `write`, and an admin token. Anonymous access reads only `public` repositories. Auth failure and not-found return the same `404` on REST and the web UI API (MCP uses `401`, see below).
 - Attributes: free-form md frontmatter key/values plus fixed `tags` and `version`. Reads default to `latest`; `ref` selects a tag or revision. `ETag` identifies a revision; writes require `If-Match`.
-- Items are addressed as `<repository UUID>/<item UUID>@<ref>`; no `@` means `latest`. Aliases are search-only (non-unique); identifiers, paths, aliases and tags compare case-insensitively. Changing frontmatter `version` auto-creates a version tag. Deletion is soft. Reuse is mainly by fork.
+- Items are addressed as `<repository UUID>/<item UUID>@<ref>`; no `@` means `latest`. Aliases are search-only (non-unique); identifiers, paths, aliases and tags compare case-insensitively. Version tags work like docker tags: saving with frontmatter `version: X` points tag `X` at the new revision (creating or moving it); revision numbers are the immutable refs. Deletion is soft. Reuse is mainly by fork.
 - Storage: SQLite (WAL) with content-addressed (sha256) text blobs. The admin logs in with the `HCS_ADMIN_PASSWORD` env var and receives a server-generated, expiring admin token (Bearer header); the password is never stored. Admin tokens are for the web UI only (`/ui/api/*`; REST and MCP reject them), last 12 h, no rotation. Project tokens are never rotated: expiry (or none) is fixed at creation; the admin can revoke them. Admin features exist only in the web UI. Auth failures are logged in a fixed one-line format for fail2ban (spec §8-1). Soft delete only. Implementation: Node + TypeScript (stack in spec §11).
 - MCP: Streamable HTTP at `POST /mcp`, stateless (MCP spec 2026-07-28). Auth failures there return the standard `401` + `WWW-Authenticate: Bearer realm="hcs", error="invalid_token"` (RFC 6750), unlike REST's `404`; `Origin` is checked against `HCS_ALLOWED_ORIGINS` (403). Re-check when the MCP spec is revised.
 - Catalog JSON and the client-side initial config (old §8-1) are dropped.

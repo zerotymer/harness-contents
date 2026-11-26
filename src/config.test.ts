@@ -3,12 +3,18 @@ import { test } from 'node:test';
 import { loadConfig } from './config.ts';
 
 test('defaults to loopback 127.0.0.1:7878', () => {
-  assert.deepEqual(loadConfig({}), { host: '127.0.0.1', port: 7878 });
+  const config = loadConfig({});
+  assert.equal(config.host, '127.0.0.1');
+  assert.equal(config.port, 7878);
+  assert.equal(config.dbPath, 'data/hcs.db');
 });
 
 test('parses HCS_BIND including IPv6', () => {
-  assert.deepEqual(loadConfig({ HCS_BIND: '0.0.0.0:8080' }), { host: '0.0.0.0', port: 8080 });
-  assert.deepEqual(loadConfig({ HCS_BIND: '[::1]:9000' }), { host: '::1', port: 9000 });
+  assert.equal(loadConfig({ HCS_BIND: '0.0.0.0:8080' }).host, '0.0.0.0');
+  assert.equal(loadConfig({ HCS_BIND: '0.0.0.0:8080' }).port, 8080);
+  assert.equal(loadConfig({ HCS_BIND: '[::1]:9000' }).host, '::1');
+  assert.equal(loadConfig({ HCS_DB_PATH: '/var/lib/hcs/hcs.db' }).dbPath, '/var/lib/hcs/hcs.db');
+  assert.equal(loadConfig({ HCS_MAX_FILE_BYTES: '2048' }).limits.maxFileBytes, 2048);
 });
 
 test('rejects malformed HCS_BIND', () => {
