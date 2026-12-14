@@ -30,7 +30,7 @@ Manage and serve the **skills, references and guidance docs** that project agent
   - `guidance`: one guidance md document.
 - **Alias:** a **search-only** name. A target can have several, and they may overlap with other targets. Aliases are never used for identification; the identifier is always the UUID.
 - **Revision:** an immutable snapshot of an item. Numbered from 1, incremented on every save.
-- **Version tag:** a name pointing at a revision. `latest` is reserved and always points at the newest revision (docker-tag style). Not the same as the search attribute `tags` (§4-1).
+- **Version tag:** a name pointing at a revision; it can move, like a docker tag. `latest` is reserved and always points at the newest revision. Revision numbers never move and serve as fixed refs (like a docker digest). Not the same as the search attribute `tags` (§4-1).
 - **Project:** the consumer-side namespace. Maps to one target Git repository.
 - **Grant:** a record of which content repository a project may read or write.
 - **Token:** an access key issued by the server.
@@ -74,7 +74,7 @@ Manage and serve the **skills, references and guidance docs** that project agent
 - The address format is `<repository UUID>/<item UUID>@<ref>`, where `<ref>` is a version tag or a revision number. **Without `@`, it means `latest`.**
   - Examples: `<repo>/<item>`, `<repo>/<item>@latest`, `<repo>/<item>@1.2.0`, `<repo>/<item>@7`
   - Items are never moved to another repository (fork instead), so addresses never change.
-- Saving a revision whose frontmatter `version` changed **automatically creates** a version tag with that name. If the name already points at another revision, the save is rejected (version tags never move, except `latest`).
+- Version tags work like docker tags. Saving a revision whose frontmatter has `version: X` **points the tag `X` at that revision**, creating the tag or moving it from an earlier revision (also when the version is unchanged, or when an earlier version is saved again, e.g. by a revert). `@X` therefore reads the newest revision saved as version `X`; pin a revision number (`@7`) for content that must never change. Each revision keeps its own `version`, so the history shows where a tag pointed before.
 - `ETag` identifies a revision. Reads honour `If-None-Match`; writes require `If-Match` so nobody overwrites someone else's change.
 - Reverting means creating a new revision with the content of an earlier one.
 - Deletion is **soft delete only** (`deleted_at`). Deleted items drop out of listings and search; only the admin can see them by UUID. They can be restored. There is no permanent deletion (to be added as a separate feature if needed).
@@ -235,7 +235,7 @@ Multiple admins, per-team admin delegation, permanent deletion, rate limiting, p
 - One admin; the limitation is accepted. Tokens are per project, `read`/`write`.
 - The unit of sharing is the content repository. `public` visibility is supported. Reuse relies heavily on forking.
 - Write entry points: web (default), REST API, MCP. Writes require a `write` token on every entry point.
-- Attributes: frontmatter-based (free) + fixed (`tags`, `version`). Changing `version` auto-creates a version tag.
+- Attributes: frontmatter-based (free) + fixed (`tags`, `version`). Saving with `version` points the version tag of that name at the new revision (docker-tag style; changed 2026-11-26, previously tags never moved and a clash rejected the save).
 - The service only provides content.
 - A service shared by multiple teams.
 - Address is `<repository UUID>/<item UUID>@<ref>`; without `@`, `latest`. Versioning is per item.
