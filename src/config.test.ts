@@ -22,3 +22,18 @@ test('rejects malformed HCS_BIND', () => {
   assert.throws(() => loadConfig({ HCS_BIND: 'localhost:http' }));
   assert.throws(() => loadConfig({ HCS_BIND: 'localhost:70000' }));
 });
+
+test('reads the admin password verbatim, trusted proxies and the log file', () => {
+  const config = loadConfig({
+    HCS_ADMIN_PASSWORD: ' secret pass ',
+    HCS_TRUSTED_PROXIES: ' 10.0.0.1, fd00::/8 ,',
+    HCS_LOG_FILE: '/var/log/hcs/hcs.log',
+  });
+  assert.equal(config.adminPassword, ' secret pass ');
+  assert.deepEqual(config.trustedProxies, ['10.0.0.1', 'fd00::/8']);
+  assert.equal(config.logFile, '/var/log/hcs/hcs.log');
+  const defaults = loadConfig({});
+  assert.equal(defaults.adminPassword, null);
+  assert.deepEqual(defaults.trustedProxies, []);
+  assert.equal(defaults.logFile, null);
+});

@@ -1,4 +1,8 @@
 import { serve } from '@hono/node-server';
+import { AdminLogin } from './auth/admin.ts';
+import { ClientIpResolver } from './auth/client-ip.ts';
+import { Logger } from './auth/log.ts';
+import { TokenService } from './auth/tokens.ts';
 import { loadConfig } from './config.ts';
 import { createApp } from './http/app.ts';
 import { openDatabase } from './storage/db.ts';
@@ -6,11 +10,21 @@ import { Store } from './storage/store.ts';
 import { SERVICE_VERSION } from './version.ts';
 
 const config = loadConfig();
+const logger = new Logger({ logFile: config.logFile });
 const db = openDatabase(config.dbPath);
-// Not yet used by the HTTP layer; opened at start so migrations run (instruction 0002).
 const store = new Store(db, { limits: config.limits });
-const server = serve({ fetch: createApp().fetch, hostname: config.host, port: config.port }, (info) => {
-  console.log(`hcs ${SERVICE_VERSION} listening on ${info.address}:${info.port} (db: ${config.dbPath})`);
+const tokens = new TokenService(store);
+// Admin tokens never survive a restart, so a changed password takes effect at once (spec §5-1).
+tokens.revokeAllAdminTokens();
+const adminLogin = new AdminLogin({ password: config.adminPassword, tokens });
+if (adminLogin.disabledReason) logger.warn(adminLogin.disabledReason);
+
+const app = createApp({
+  auth: { tokens, logger, ip: new ClientIpResolver(config.trustedProxies) },
+  adminLogin,
+});
+const server = serve({ fetch: app.fetch, hostname: config.host, port: config.port }, (info) => {
+  logger.info(`${SERVICE_VERSION} listening on ${info.address}:${info.port} (db: ${config.dbPath})`);
 });
 
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {

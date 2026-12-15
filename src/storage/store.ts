@@ -290,6 +290,19 @@ export class Store {
     };
   }
 
+  /** Ids of repositories, oldest first. Soft-deleted ones are left out unless `includeDeleted`. */
+  listRepositoryIds(filter: { visibility?: Visibility; includeDeleted?: boolean } = {}): string[] {
+    const where: string[] = [];
+    const params: string[] = [];
+    if (filter.visibility) {
+      where.push('visibility = ?');
+      params.push(filter.visibility);
+    }
+    if (!filter.includeDeleted) where.push('deleted_at IS NULL');
+    const sql = `SELECT id FROM repositories${where.length ? ` WHERE ${where.join(' AND ')}` : ''} ORDER BY created_at, id`;
+    return this.all(sql, ...params).map((row) => str(row.id));
+  }
+
   setRepositoryDeleted(id: string, deleted: boolean): void {
     this.run('UPDATE repositories SET deleted_at = ? WHERE id = ?', deleted ? this.now() : null, normalizeUuid(id));
   }

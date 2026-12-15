@@ -31,11 +31,13 @@ Tests use `node:test` + `node:assert`; HTTP handlers are tested in-process with 
 ## Code layout
 
 - `src/main.ts` — process entry: loads config, starts the Hono app on `@hono/node-server`.
-- `src/config.ts` — configuration from `HCS_*` environment variables (`HCS_BIND`, `HCS_DB_PATH`, size limits `HCS_MAX_*`).
+- `src/config.ts` — configuration from `HCS_*` environment variables (`HCS_BIND`, `HCS_DB_PATH`, size limits `HCS_MAX_*`, `HCS_ADMIN_PASSWORD`, `HCS_TRUSTED_PROXIES`, `HCS_LOG_FILE`).
 - `src/http/app.ts` — `createApp()` builds the Hono app; REST (`/v1`), MCP and web UI API (`/ui/api`) are mounted here as they are added.
 - `src/storage/` — SQLite via `node:sqlite` (`DatabaseSync`; Node 24.22 lacks the newer `Database` name). `schema.ts` holds append-only migrations (never edit an applied one); `db.ts` opens the DB (WAL, foreign keys) and provides savepoint-based `transaction()`; `normalize.ts` implements the naming rules of spec §4-1 (NFC, case-insensitive `*_key` columns); `limits.ts` the §7-1 size limits; `store.ts` is the data-access class. Business rules (frontmatter, version-tag automation, permissions) belong to the domain layer, not here.
 - `src/domain/` — content rules of spec §4, independent of entry points and permissions: `items.ts` (`ContentService`: create/save/revert with `If-Match`, version-tag automation, skill validation, search, soft delete, fork), `frontmatter.ts` (YAML frontmatter via the `yaml` package; `tags`/`version` vs free attributes), `address.ts` (`<repo>/<item>[@<ref>]`, `ADDRESS_PATTERN`), `etag.ts` (`"<item>@<rev>"`). Errors are `ValidationError` with a stable `code` (`not_found`, `precondition_required`, `precondition_failed`, `invalid_*`, `limit_exceeded`); entry points map codes to statuses. Callers pass the repositories a token may read and check write access themselves.
-- Planned (per instructions): `src/auth/`, `src/mcp/`, and the web UI.
+- `src/auth/` — spec §5 and §8-1: `tokens.ts` (`TokenService`: issue/revoke/authenticate, values hashed with SHA-256, `Principal` = anonymous/project/admin), `admin.ts` (`AdminLogin`: constant-time password check, failure delay, disabled under 8 characters), `permissions.ts` (`AccessControl`: the permission matrix; denial is the same `not_found` as absence), `guarded-content.ts` (`GuardedContent`: `ContentService` behind the permission check, with an audit record per write — entry points call this, not `ContentService`), `log.ts` (`Logger` and the fixed fail2ban line), `client-ip.ts` (`X-Forwarded-For` only from `HCS_TRUSTED_PROXIES`). `test-fixture.ts` is shared test setup.
+- `src/http/auth.ts` — bearer middleware per area (`rest`, `ui`, `mcp`): sets `c.var.principal`; failures are logged and answered `404` (REST, web UI API) or `401` + `WWW-Authenticate` (MCP). `problem.ts` maps `ValidationError` codes to `application/problem+json`; `not_found` always has the same body. `app.ts` also serves `POST /ui/api/admin/login`.
+- Planned (per instructions): REST routes, `src/mcp/`, and the web UI.
 
 ## What this service is
 
