@@ -18,6 +18,8 @@ function setup(options: { trustedProxies?: string[]; remote?: string } = {}) {
       remoteAddress: () => options.remote ?? '203.0.113.5',
     },
     adminLogin: f.adminLogin,
+    content: f.guarded,
+    maxRequestBytes: f.store.limits.maxRequestBytes,
   });
   const get = (path: string, token?: string, headers: Record<string, string> = {}) =>
     app.request(path, {

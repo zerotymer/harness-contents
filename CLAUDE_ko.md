@@ -37,7 +37,8 @@ node --test --test-name-pattern='health' 'src/**/*.test.ts'   # 이름으로 고
 - `src/domain/` — 접점·권한과 무관한 명세 §4 콘텐츠 규칙: `items.ts`(`ContentService`: `If-Match`를 쓰는 생성·저장·되돌리기, 버전 태그 자동화, 스킬 검증, 검색, 소프트 삭제, 복제), `frontmatter.ts`(`yaml` 패키지로 YAML frontmatter 파싱, `tags`/`version`과 자유 속성 분리), `address.ts`(`<저장소>/<항목>[@<ref>]`, `ADDRESS_PATTERN`), `etag.ts`(`"<항목>@<리비전>"`). 오류는 고정 `code`를 가진 `ValidationError`(`not_found`, `precondition_required`, `precondition_failed`, `invalid_*`, `limit_exceeded`)이며 상태 코드 매핑은 접점이 한다. 호출자가 토큰이 읽을 수 있는 저장소 목록을 넘기고 쓰기 권한은 직접 확인한다.
 - `src/auth/` — 명세 §5, §8-1: `tokens.ts`(`TokenService`: 발급·폐기·인증, 값은 SHA-256 해시로 저장, `Principal` = 익명/프로젝트/admin), `admin.ts`(`AdminLogin`: 상수 시간 비밀번호 비교, 실패 지연, 8자 미만이면 비활성), `permissions.ts`(`AccessControl`: 권한 매트릭스, 거부는 없음과 같은 `not_found`), `guarded-content.ts`(`GuardedContent`: 권한 검사를 거친 `ContentService`, 쓰기마다 감사 기록 — 진입점은 `ContentService`가 아니라 이것을 호출한다), `log.ts`(`Logger`와 fail2ban용 고정 형식 줄), `client-ip.ts`(`HCS_TRUSTED_PROXIES`에서 온 요청만 `X-Forwarded-For` 신뢰). `test-fixture.ts`는 테스트 공용 준비 코드다.
 - `src/http/auth.ts` — 영역(`rest`, `ui`, `mcp`)별 Bearer 미들웨어: `c.var.principal`을 정한다. 실패는 로그에 남기고 `404`(REST, 웹 UI API) 또는 `401` + `WWW-Authenticate`(MCP)로 응답한다. `problem.ts`는 `ValidationError` 코드를 `application/problem+json`으로 바꾸며, `not_found`의 본문은 언제나 같다. `app.ts`는 `POST /ui/api/admin/login`도 제공한다.
-- 예정(지시서 기준): REST 경로, `src/mcp/`, 웹 UI.
+- `src/http/rest.ts` — REST API v1(명세 §6-1), `/v1`에 붙는다. `GuardedContent` 위의 얇은 경로들이다. JSON 본문은 snake_case(`script_lang`, `repository_id`)를 쓴다. 읽기는 `ETag`와 `Cache-Control: private, no-cache`를 보내고 `If-None-Match`에는 `304`로 답한다. 쓰기 본문은 `HCS_MAX_REQUEST_BYTES`로 제한한다(`413`). `/v1/projects/{pid}/items`는 그 프로젝트의 토큰만 쓸 수 있다. `repository_id` 없이 복제하면 프로젝트의 기본 저장소로 간다. 쓰기 경로는 `@<ref>`를 거부한다.
+- 예정(지시서 기준): `src/mcp/`, 웹 UI.
 
 ## 이 서비스는 무엇인가
 
