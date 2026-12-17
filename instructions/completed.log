@@ -3,3 +3,4 @@
 0b9e3ad9-509f-482b-a32b-9128db358166 | 0003 콘텐츠 도메인 완료 (생성·저장·되돌리기와 If-Match, docker 방식 버전 태그, 스킬 검증, frontmatter 속성, 주소·ETag, 검색, 소프트 삭제, 복제) | 2026-11-26 23:24:44 +0000
 709aeacb-209c-4de5-a136-7661c6c8964d | 0004 인증·권한·토큰 완료 (프로젝트·admin 토큰 해시 저장, admin 로그인, 권한 매트릭스, 404 동일성, fail2ban 인증 실패 로그, 신뢰 프록시, 감사 기록) | 2026-12-15 22:18:52 +0900
 521deebe-3b89-4468-801f-4a480801a7dc | 0005 REST API v1 완료 (§6-1 엔드포인트, ETag·If-None-Match 304, problem+json, 파일 경로 정규화, 요청 본문 제한, 권한별 통합 테스트) | 2026-12-16 21:43:03 +0900
+ae13753f-4433-404e-948e-36b83965cd94 | MCP 서버: POST /mcp(Streamable HTTP, stateless, 2026-07-28), 권한별 읽기/쓰기 도구, 401+WWW-Authenticate, Origin 검사(HCS_ALLOWED_ORIGINS) | 2026-12-17 17:46:03 +0900

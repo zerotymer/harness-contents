@@ -37,3 +37,11 @@ test('reads the admin password verbatim, trusted proxies and the log file', () =
   assert.deepEqual(defaults.trustedProxies, []);
   assert.equal(defaults.logFile, null);
 });
+
+test('reads allowed MCP origins, normalized; an invalid entry stops startup', () => {
+  const config = loadConfig({ HCS_ALLOWED_ORIGINS: ' https://UI.example.com/ , http://localhost:5173,' });
+  assert.deepEqual(config.allowedOrigins, ['https://ui.example.com', 'http://localhost:5173']);
+  assert.deepEqual(loadConfig({}).allowedOrigins, []);
+  assert.throws(() => loadConfig({ HCS_ALLOWED_ORIGINS: 'not an origin' }));
+  assert.throws(() => loadConfig({ HCS_ALLOWED_ORIGINS: 'file:///tmp/x' }));
+});
