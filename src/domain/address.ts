@@ -12,6 +12,9 @@ export interface Address {
 
 const UUID = '[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}';
 
+/** Regex for one UUID (any case), e.g. for MCP input schemas. */
+export const UUID_PATTERN = `^${UUID}$`;
+
 /**
  * Regex for `<repository UUID>/<item UUID>[@<ref>]`, for early rejection (e.g. MCP input schemas).
  * The ref part is checked loosely here; `parseAddress` applies the full version-tag rules.
