@@ -13,6 +13,31 @@ export interface Config {
   trustedProxies: string[];
   /** `HCS_LOG_FILE`: log lines are also appended here when set. */
   logFile: string | null;
+  /**
+   * `HCS_ALLOWED_ORIGINS`: comma-separated origins (`scheme://host[:port]`) a browser may call `/mcp` from;
+   * a request with any other `Origin` is refused (spec §6-2). Normalized with `URL#origin`.
+   */
+  allowedOrigins: string[];
+}
+
+function parseOrigins(raw: string | undefined): string[] {
+  return splitList(raw).map((entry) => {
+    let origin: string;
+    try {
+      origin = new URL(entry).origin;
+    } catch {
+      origin = 'null';
+    }
+    if (origin === 'null') throw new Error(`HCS_ALLOWED_ORIGINS has an invalid origin: "${entry}"`);
+    return origin;
+  });
+}
+
+function splitList(raw: string | undefined): string[] {
+  return (raw ?? '')
+    .split(',')
+    .map((entry) => entry.trim())
+    .filter((entry) => entry !== '');
 }
 
 const DEFAULT_BIND = '127.0.0.1:7878';
@@ -20,7 +45,7 @@ const DEFAULT_DB_PATH = 'data/hcs.db';
 
 /**
  * Parses `HCS_BIND` ("host:port", default `127.0.0.1:7878`), `HCS_DB_PATH`, the size-limit variables,
- * `HCS_ADMIN_PASSWORD`, `HCS_TRUSTED_PROXIES` and `HCS_LOG_FILE`.
+ * `HCS_ADMIN_PASSWORD`, `HCS_TRUSTED_PROXIES`, `HCS_LOG_FILE` and `HCS_ALLOWED_ORIGINS`.
  * Binding beyond loopback happens only when set explicitly.
  */
 export function loadConfig(env: Record<string, string | undefined> = process.env): Config {
@@ -39,10 +64,8 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     limits: loadLimits(env),
     // Taken verbatim: surrounding spaces may be part of the password.
     adminPassword: env.HCS_ADMIN_PASSWORD ? env.HCS_ADMIN_PASSWORD : null,
-    trustedProxies: (env.HCS_TRUSTED_PROXIES ?? '')
-      .split(',')
-      .map((entry) => entry.trim())
-      .filter((entry) => entry !== ''),
+    trustedProxies: splitList(env.HCS_TRUSTED_PROXIES),
     logFile: env.HCS_LOG_FILE?.trim() || null,
+    allowedOrigins: parseOrigins(env.HCS_ALLOWED_ORIGINS),
   };
 }

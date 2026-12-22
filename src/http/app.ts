@@ -1,7 +1,8 @@
-import { Hono } from 'hono';
+import { Hono, type MiddlewareHandler } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import type { AdminLogin } from '../auth/admin.ts';
 import type { GuardedContent } from '../auth/guarded-content.ts';
+import { authInfoFor, createMcp } from '../mcp/server.ts';
 import { SERVICE_VERSION } from '../version.ts';
 import { type AuthEnv, authenticate, clientIp, type HttpAuth } from './auth.ts';
 import { notFound, onError, problem } from './problem.ts';
@@ -14,6 +15,31 @@ export interface AppServices {
   content: GuardedContent;
   /** Request body limit in bytes for content writes (spec §7-1). */
   maxRequestBytes: number;
+  /** Origins a browser may call `/mcp` from (`HCS_ALLOWED_ORIGINS`, normalized); default none. */
+  allowedOrigins?: readonly string[];
+}
+
+/**
+ * DNS-rebinding protection required by the MCP spec (spec §6-2): a request carrying an `Origin` that is not
+ * allowed is refused with `403`. Requests without `Origin` (non-browser clients) pass.
+ */
+function originCheck(allowed: readonly string[]): MiddlewareHandler<AuthEnv> {
+  const origins = new Set(allowed);
+  return async (c, next) => {
+    const origin = c.req.header('origin');
+    if (origin !== undefined) {
+      let normalized = 'null';
+      try {
+        normalized = new URL(origin).origin;
+      } catch {
+        // unparsable: refused below
+      }
+      if (normalized === 'null' || !origins.has(normalized)) {
+        return problem(403, 'origin_not_allowed', 'this Origin may not call the MCP endpoint');
+      }
+    }
+    await next();
+  };
 }
 
 /** The login request is a small JSON object; anything larger is refused before it is read. */
@@ -34,6 +60,7 @@ export function createApp(services?: AppServices): Hono<AuthEnv> {
 
   if (!services) return app;
   const { auth, adminLogin, content, maxRequestBytes } = services;
+  const mcp = createMcp({ content, maxRequestBytes, warn: (message) => auth.logger.warn(message) });
 
   // Admin login (spec §5-1): needs no token, so it is registered before the web UI API's auth middleware.
   // A failure looks like any other web UI API authentication failure: the uniform 404, after a fixed delay.
@@ -58,9 +85,11 @@ export function createApp(services?: AppServices): Hono<AuthEnv> {
 
   app.use('/v1/*', authenticate(auth, 'rest'));
   app.use('/ui/api/*', authenticate(auth, 'ui'));
+  app.use('/mcp', originCheck(services.allowedOrigins ?? []));
   app.use('/mcp', authenticate(auth, 'mcp'));
 
   app.route('/v1', restRoutes({ content, maxRequestBytes }));
+  app.all('/mcp', (c) => mcp.fetch(c.req.raw, { authInfo: authInfoFor(c.var.principal) }));
 
   return app;
 }

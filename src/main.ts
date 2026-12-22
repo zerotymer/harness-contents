@@ -27,6 +27,7 @@ const app = createApp({
   adminLogin,
   content: new GuardedContent(new ContentService(store), new AccessControl(store)),
   maxRequestBytes: config.limits.maxRequestBytes,
+  allowedOrigins: config.allowedOrigins,
 });
 const server = serve({ fetch: app.fetch, hostname: config.host, port: config.port }, (info) => {
   logger.info(`${SERVICE_VERSION} listening on ${info.address}:${info.port} (db: ${config.dbPath})`);
