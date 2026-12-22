@@ -9,6 +9,7 @@ import { type AuthEnv, authenticate, clientIp, type HttpAuth } from './auth.ts';
 import { notFound, onError, problem } from './problem.ts';
 import { restRoutes } from './rest.ts';
 import { uiRoutes } from './ui.ts';
+import { webRoutes } from './web.ts';
 
 export interface AppServices {
   auth: HttpAuth;
@@ -95,6 +96,10 @@ export function createApp(services?: AppServices): Hono<AuthEnv> {
     '/ui/api',
     uiRoutes({ content, management: new Management(content.content.store), tokens: auth.tokens, maxRequestBytes }),
   );
+  // The web UI page and its static files (spec §6-3). `/` and `/ui` lead to it.
+  app.get('/', (c) => c.redirect('/ui/'));
+  app.get('/ui', (c) => c.redirect('/ui/'));
+  app.route('/', webRoutes());
   app.all('/mcp', (c) => mcp.fetch(c.req.raw, { authInfo: authInfoFor(c.var.principal) }));
 
   return app;
