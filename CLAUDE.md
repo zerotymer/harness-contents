@@ -12,7 +12,7 @@ Implementation follows the instructions in `instructions/` in order (0001 → 00
 
 ## Commands
 
-Node ≥ 24.15 runs the TypeScript sources directly (type stripping) — there is no build step. Use only erasable TypeScript syntax (no enums, namespaces or parameter properties) and import local files with the `.ts` extension.
+Node ≥ 24.15 runs the TypeScript sources directly (type stripping) — there is no build step (the web UI in `web/` is plain JavaScript loaded through an import map). Use only erasable TypeScript syntax (no enums, namespaces or parameter properties) and import local files with the `.ts` extension.
 
 ```sh
 npm install
@@ -42,7 +42,8 @@ Tests use `node:test` + `node:assert`; HTTP handlers are tested in-process with 
 - `src/http/json.ts` — the JSON shapes REST and MCP share, so both return the same data.
 - `src/mcp/server.ts` — MCP (spec §6-2) at `POST /mcp` via the SDK v2 `createMcpHandler`: a fresh `McpServer` per request whose tools depend on the principal (read tools for everyone; `put_item`/`fork_item` for `write` project tokens only), passed in `authInfo.extra` (never the token value). Tool errors carry the REST codes; `not_found` always reads the same. 2025-era clients are served by the SDK's stateless fallback. `app.ts` checks `Origin` against `HCS_ALLOWED_ORIGINS` (`403`) before authentication. Tests use the real SDK client (`@modelcontextprotocol/client`) pinned to 2026-07-28.
 - `src/http/ui.ts` — web UI API (spec §6-3) at `/ui/api`, unversioned: the shared item routes (reads honour `include_deleted=true` for the admin), `/me`, `/repos`, `/items` search, revert, aliases, fork status; `/ui/api/admin/{projects,repos,grants,tokens,items/deleted}` and item restore answer anyone but the admin with the uniform `404` and send `Cache-Control: no-store`.
-- Planned (per instructions): the web UI screens.
+- `src/http/web.ts` — serves the web UI with no build step: the page at `/ui/` (`/` and `/ui` redirect there) with an inline import map and a CSP allowing only same-origin scripts plus that map by hash; `web/` at `/ui/assets/*`; ES modules of the spec §11 libraries (and their dependencies, found from `package.json`) from `node_modules` at `/ui/vendor/*`. diff2html is loaded as its UMD browser bundle (`window.Diff2Html`) because its ES build is not browser-loadable. Paths are confined to `web/` and the mapped packages.
+- `web/` — the browser side, plain ES modules (not TypeScript: the browser runs them as they are): `app.js` (hash router, login, browse/search), `item.js` (item view, CodeMirror editor, history with jsdiff + diff2html, revert, fork, delete), `admin.js` (projects, repositories, grants, tokens — a new token value is shown once —, deleted items), `markdown.js` (markdown-it with `html: false` + DOMPurify; also used by the Node tests through jsdom), `api.js` (Bearer header from `sessionStorage`, no cookies), `dom.js` (text-only DOM helpers; `trustedHtml` only for sanitized output). `src/http/preview.test.ts` is the XSS test for the preview.
 
 ## What this service is
 

@@ -4,3 +4,4 @@
 709aeacb-209c-4de5-a136-7661c6c8964d | 0004 인증·권한·토큰 완료 (프로젝트·admin 토큰 해시 저장, admin 로그인, 권한 매트릭스, 404 동일성, fail2ban 인증 실패 로그, 신뢰 프록시, 감사 기록) | 2026-12-15 22:18:52 +0900
 521deebe-3b89-4468-801f-4a480801a7dc | 0005 REST API v1 완료 (§6-1 엔드포인트, ETag·If-None-Match 304, problem+json, 파일 경로 정규화, 요청 본문 제한, 권한별 통합 테스트) | 2026-12-16 21:43:03 +0900
 ae13753f-4433-404e-948e-36b83965cd94 | MCP 서버: POST /mcp(Streamable HTTP, stateless, 2026-07-28), 권한별 읽기/쓰기 도구, 401+WWW-Authenticate, Origin 검사(HCS_ALLOWED_ORIGINS) | 2026-12-17 17:46:03 +0900
+aac6f62f-f61f-4b85-9c7c-4bb00bf7febe | 0007 웹 UI API와 관리 기능 완료 (/ui/api/admin 프로젝트·저장소·연결·토큰 관리, 삭제 항목 조회·복구, REST와 콘텐츠 핸들러 공유, 비admin 404, 감사 기록) | 2026-12-22 21:50:09 +0900

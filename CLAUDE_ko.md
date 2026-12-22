@@ -12,7 +12,7 @@
 
 ## 명령
 
-Node 24.15 이상이 TypeScript 소스를 바로 실행한다(타입 제거 방식). 빌드 단계는 없다. 지울 수 있는 TypeScript 문법만 쓰고(enum, namespace, 매개변수 속성 금지), 로컬 파일은 `.ts` 확장자로 import한다.
+Node 24.15 이상이 TypeScript 소스를 바로 실행한다(타입 제거 방식). 빌드 단계는 없다(`web/`의 웹 UI는 import map으로 불러오는 일반 JavaScript다). 지울 수 있는 TypeScript 문법만 쓰고(enum, namespace, 매개변수 속성 금지), 로컬 파일은 `.ts` 확장자로 import한다.
 
 ```sh
 npm install
@@ -42,7 +42,8 @@ node --test --test-name-pattern='health' 'src/**/*.test.ts'   # 이름으로 고
 - `src/http/json.ts` — REST와 MCP가 함께 쓰는 JSON 형태. 두 진입점이 같은 데이터를 돌려주게 한다.
 - `src/mcp/server.ts` — MCP(명세 §6-2). SDK v2의 `createMcpHandler`로 `POST /mcp`를 제공한다. 요청마다 새 `McpServer`를 만들고, 보이는 도구는 주체에 따라 다르다(읽기 도구는 모두, `put_item`/`fork_item`은 `write` 프로젝트 토큰만). 주체는 `authInfo.extra`로 넘기며 토큰 값은 넘기지 않는다. 도구 오류는 REST와 같은 코드를 쓰고, `not_found`는 언제나 같은 내용이다. 2025 시대 클라이언트는 SDK의 stateless 대체 경로가 처리한다. `app.ts`는 인증 전에 `Origin`을 `HCS_ALLOWED_ORIGINS`와 비교한다(`403`). 테스트는 2026-07-28에 고정한 실제 SDK 클라이언트(`@modelcontextprotocol/client`)를 쓴다.
 - `src/http/ui.ts` — 웹 UI API(명세 §6-3), `/ui/api`에 붙고 버전이 없다. 공용 항목 경로(admin이면 읽기에서 `include_deleted=true`를 따른다), `/me`, `/repos`, `/items` 검색, 되돌리기, 별칭, 복제 상태. `/ui/api/admin/{projects,repos,grants,tokens,items/deleted}`와 항목 복구는 admin이 아니면 같은 `404`로 답하고 `Cache-Control: no-store`를 보낸다.
-- 예정(지시서 기준): 웹 UI 화면.
+- `src/http/web.ts` — 빌드 단계 없이 웹 UI를 제공한다. `/ui/`의 페이지(`/`와 `/ui`는 여기로 넘긴다)에는 import map이 들어 있고, CSP는 같은 출처의 스크립트와 해시로 지정한 그 import map만 허용한다. `web/`은 `/ui/assets/*`로, 명세 §11 라이브러리(와 `package.json`으로 찾은 의존 패키지)의 ES 모듈은 `node_modules`에서 `/ui/vendor/*`로 내보낸다. diff2html은 ES 빌드를 브라우저가 불러올 수 없어서 UMD 브라우저 번들(`window.Diff2Html`)로 불러온다. 경로는 `web/`과 매핑된 패키지 밖으로 나갈 수 없다.
+- `web/` — 브라우저 쪽 코드. 브라우저가 그대로 실행하므로 TypeScript가 아닌 일반 ES 모듈이다. `app.js`(해시 라우터, 로그인, 둘러보기·검색), `item.js`(항목 보기, CodeMirror 편집기, jsdiff + diff2html 이력 비교, 되돌리기, 복제, 삭제), `admin.js`(프로젝트·저장소·연결·토큰 — 새 토큰 값은 한 번만 표시 —, 삭제된 항목), `markdown.js`(markdown-it `html: false` + DOMPurify. Node 테스트에서도 jsdom으로 쓴다), `api.js`(`sessionStorage`의 토큰을 Bearer 헤더로, 쿠키 없음), `dom.js`(텍스트만 넣는 DOM 도우미, `trustedHtml`은 정제된 출력에만). 미리보기 XSS 테스트는 `src/http/preview.test.ts`다.
 
 ## 이 서비스는 무엇인가
 
