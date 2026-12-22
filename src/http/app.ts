@@ -2,11 +2,13 @@ import { Hono, type MiddlewareHandler } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import type { AdminLogin } from '../auth/admin.ts';
 import type { GuardedContent } from '../auth/guarded-content.ts';
+import { Management } from '../auth/management.ts';
 import { authInfoFor, createMcp } from '../mcp/server.ts';
 import { SERVICE_VERSION } from '../version.ts';
 import { type AuthEnv, authenticate, clientIp, type HttpAuth } from './auth.ts';
 import { notFound, onError, problem } from './problem.ts';
 import { restRoutes } from './rest.ts';
+import { uiRoutes } from './ui.ts';
 
 export interface AppServices {
   auth: HttpAuth;
@@ -89,6 +91,10 @@ export function createApp(services?: AppServices): Hono<AuthEnv> {
   app.use('/mcp', authenticate(auth, 'mcp'));
 
   app.route('/v1', restRoutes({ content, maxRequestBytes }));
+  app.route(
+    '/ui/api',
+    uiRoutes({ content, management: new Management(content.content.store), tokens: auth.tokens, maxRequestBytes }),
+  );
   app.all('/mcp', (c) => mcp.fetch(c.req.raw, { authInfo: authInfoFor(c.var.principal) }));
 
   return app;
