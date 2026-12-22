@@ -1,0 +1,10 @@
+# /etc/systemd/system/hcs-backup.timer — daily backup at 03:30.
+[Unit]
+Description=Daily backup of the harness contents database
+
+[Timer]
+OnCalendar=*-*-* 03:30:00
+Persistent=true
+
+[Install]
+WantedBy=timers.target

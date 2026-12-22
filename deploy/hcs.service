@@ -1,0 +1,38 @@
+# /etc/systemd/system/hcs.service
+[Unit]
+Description=Harness contents service
+After=network.target
+
+[Service]
+Type=simple
+User=hcs
+Group=hcs
+WorkingDirectory=/opt/hcs
+EnvironmentFile=/etc/hcs/hcs.env
+# Use the path of Node ≥ 24.15 on this host (`command -v node`).
+ExecStart=/usr/bin/node src/main.ts
+Restart=on-failure
+RestartSec=2s
+# Logs go to the journal as well as HCS_LOG_FILE.
+StandardOutput=journal
+StandardError=journal
+
+# Hardening: the service only needs its database and log directories.
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+StateDirectory=hcs
+LogsDirectory=hcs
+ReadWritePaths=/var/lib/hcs /var/log/hcs
+UMask=0027
+
+[Install]
+WantedBy=multi-user.target

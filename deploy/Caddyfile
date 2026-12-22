@@ -1,0 +1,15 @@
+# /etc/caddy/Caddyfile — TLS reverse proxy for hcs with automatic certificates.
+# Caddy connects from 127.0.0.1: set HCS_TRUSTED_PROXIES=127.0.0.1,::1.
+
+hcs.example.com {
+	request_body {
+		max_size 8MB
+	}
+	reverse_proxy 127.0.0.1:7878 {
+		# Replace any client-supplied value with the real client address.
+		header_up X-Forwarded-For {remote_host}
+		# Stream MCP server-sent events as they come.
+		flush_interval -1
+	}
+	header Strict-Transport-Security "max-age=31536000"
+}

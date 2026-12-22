@@ -14,7 +14,8 @@
     "lint": "biome check .",
     "format": "biome format --write .",
     "test": "node --test 'src/**/*.test.ts'",
-    "check": "npm run typecheck && npm run lint && npm test"
+    "check": "npm run typecheck && npm run lint && npm test",
+    "backup": "node src/backup.ts"
   },
   "dependencies": {
     "@codemirror/lang-markdown": "^6.5.3",

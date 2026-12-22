@@ -45,3 +45,22 @@ test('reads allowed MCP origins, normalized; an invalid entry stops startup', ()
   assert.throws(() => loadConfig({ HCS_ALLOWED_ORIGINS: 'not an origin' }));
   assert.throws(() => loadConfig({ HCS_ALLOWED_ORIGINS: 'file:///tmp/x' }));
 });
+
+test('the startup summary never shows the admin password', async () => {
+  const { describeConfig } = await import('./config.ts');
+  const config = loadConfig({ HCS_ADMIN_PASSWORD: 'super-secret-pw', HCS_TRUSTED_PROXIES: '127.0.0.1' });
+  const line = describeConfig(config);
+  assert.ok(!line.includes('super-secret-pw'));
+  assert.match(line, /admin_password=set/);
+  assert.match(line, /bind=127\.0\.0\.1:7878/);
+  assert.match(line, /trusted_proxies=127\.0\.0\.1/);
+  assert.match(describeConfig(loadConfig({})), /admin_password=unset/);
+  assert.match(describeConfig(loadConfig({ HCS_BIND: '[::1]:9000' })), /bind=\[::1\]:9000/);
+});
+
+test('binding beyond loopback warns that TLS belongs to a reverse proxy', async () => {
+  const { configWarnings } = await import('./config.ts');
+  assert.deepEqual(configWarnings(loadConfig({})), []);
+  assert.deepEqual(configWarnings(loadConfig({ HCS_BIND: '[::1]:9000' })), []);
+  assert.match(configWarnings(loadConfig({ HCS_BIND: '0.0.0.0:7878' }))[0] ?? '', /reverse proxy/);
+});

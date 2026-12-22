@@ -69,3 +69,38 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     allowedOrigins: parseOrigins(env.HCS_ALLOWED_ORIGINS),
   };
 }
+
+const LOOPBACK_HOSTS = new Set(['127.0.0.1', '::1', 'localhost']);
+
+export function isLoopback(host: string): boolean {
+  return LOOPBACK_HOSTS.has(host.toLowerCase()) || /^127\./.test(host);
+}
+
+/**
+ * The startup summary of the configuration, for the log. It says whether an admin password is set but
+ * never shows it (spec §8: never log passwords).
+ */
+export function describeConfig(config: Config): string {
+  const bind = config.host.includes(':') ? `[${config.host}]:${config.port}` : `${config.host}:${config.port}`;
+  const l = config.limits;
+  return [
+    `bind=${bind}`,
+    `db=${config.dbPath}`,
+    `log_file=${config.logFile ?? '-'}`,
+    `admin_password=${config.adminPassword === null ? 'unset' : 'set'}`,
+    `trusted_proxies=${config.trustedProxies.join(',') || '-'}`,
+    `allowed_origins=${config.allowedOrigins.join(',') || '-'}`,
+    `limits=file:${l.maxFileBytes},item:${l.maxItemBytes},files:${l.maxFilesPerItem},request:${l.maxRequestBytes}`,
+  ].join(' ');
+}
+
+/** Warnings about a configuration that runs but is probably not what an operator wants (spec §3, §8-1). */
+export function configWarnings(config: Config): string[] {
+  const warnings: string[] = [];
+  if (!isLoopback(config.host)) {
+    warnings.push(
+      `HCS_BIND listens on ${config.host}, not loopback: the service speaks plain HTTP; put a TLS reverse proxy in front`,
+    );
+  }
+  return warnings;
+}

@@ -1,0 +1,19 @@
+# /etc/systemd/system/hcs-backup.service — one online backup of the database (run by hcs-backup.timer).
+[Unit]
+Description=Back up the harness contents database
+
+[Service]
+Type=oneshot
+User=hcs
+Group=hcs
+WorkingDirectory=/opt/hcs
+EnvironmentFile=/etc/hcs/hcs.env
+ExecStart=/bin/sh -c 'exec /usr/bin/node src/backup.ts "/var/backups/hcs/hcs-$(date +%%Y%%m%%d-%%H%%M%%S).db"'
+# Keep 30 days of backups.
+ExecStartPost=/usr/bin/find /var/backups/hcs -name 'hcs-*.db' -mtime +30 -delete
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/var/lib/hcs /var/backups/hcs
+UMask=0027

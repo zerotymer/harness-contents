@@ -1,0 +1,10 @@
+# /etc/logrotate.d/hcs — hcs opens the log file for every line, so plain rotation needs no restart.
+/var/log/hcs/hcs.log {
+    weekly
+    rotate 8
+    compress
+    delaycompress
+    missingok
+    notifempty
+    create 0640 hcs hcs
+}

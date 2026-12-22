@@ -1,3 +1,5 @@
+import { appendFileSync, mkdirSync } from 'node:fs';
+import { dirname } from 'node:path';
 import { serve } from '@hono/node-server';
 import { AdminLogin } from './auth/admin.ts';
 import { ClientIpResolver } from './auth/client-ip.ts';
@@ -5,15 +7,33 @@ import { GuardedContent } from './auth/guarded-content.ts';
 import { Logger } from './auth/log.ts';
 import { AccessControl } from './auth/permissions.ts';
 import { TokenService } from './auth/tokens.ts';
-import { loadConfig } from './config.ts';
+import { configWarnings, describeConfig, loadConfig } from './config.ts';
 import { ContentService } from './domain/items.ts';
 import { createApp } from './http/app.ts';
 import { openDatabase } from './storage/db.ts';
 import { Store } from './storage/store.ts';
 import { SERVICE_VERSION } from './version.ts';
 
-const config = loadConfig();
+let config: ReturnType<typeof loadConfig>;
+try {
+  config = loadConfig();
+} catch (error) {
+  process.stderr.write(`hcs: ${(error as Error).message}\n`);
+  process.exit(1);
+}
+if (config.logFile) {
+  // Fail at startup, not on the first authentication failure fail2ban would miss.
+  try {
+    mkdirSync(dirname(config.logFile), { recursive: true });
+    appendFileSync(config.logFile, '');
+  } catch (error) {
+    process.stderr.write(`hcs: cannot write HCS_LOG_FILE ${config.logFile}: ${(error as Error).message}\n`);
+    process.exit(1);
+  }
+}
 const logger = new Logger({ logFile: config.logFile });
+logger.info(`config ${describeConfig(config)}`);
+for (const warning of configWarnings(config)) logger.warn(warning);
 const db = openDatabase(config.dbPath);
 const store = new Store(db, { limits: config.limits });
 const tokens = new TokenService(store);
