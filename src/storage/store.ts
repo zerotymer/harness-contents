@@ -303,6 +303,17 @@ export class Store {
     return this.all(sql, ...params).map((row) => str(row.id));
   }
 
+  /** Changes visibility and/or description; omitted fields keep their value. */
+  updateRepository(id: string, input: { visibility?: Visibility; description?: string }): void {
+    const repoId = normalizeUuid(id);
+    if (input.visibility !== undefined) {
+      this.run('UPDATE repositories SET visibility = ? WHERE id = ?', input.visibility, repoId);
+    }
+    if (input.description !== undefined) {
+      this.run('UPDATE repositories SET description = ? WHERE id = ?', input.description, repoId);
+    }
+  }
+
   setRepositoryDeleted(id: string, deleted: boolean): void {
     this.run('UPDATE repositories SET deleted_at = ? WHERE id = ?', deleted ? this.now() : null, normalizeUuid(id));
   }
@@ -339,6 +350,17 @@ export class Store {
     };
   }
 
+  /** Ids of all projects, oldest first. */
+  listProjectIds(): string[] {
+    return this.all('SELECT id FROM projects ORDER BY created_at, id').map((row) => str(row.id));
+  }
+
+  updateProject(id: string, input: { description?: string }): void {
+    if (input.description !== undefined) {
+      this.run('UPDATE projects SET description = ? WHERE id = ?', input.description, normalizeUuid(id));
+    }
+  }
+
   /** Creates or updates the grant of a repository to a project. */
   setGrant(projectId: string, repositoryId: string, access: Access): Grant {
     const p = normalizeUuid(projectId);
@@ -363,10 +385,23 @@ export class Store {
   }
 
   listGrants(projectId: string): Grant[] {
-    return this.all(
-      'SELECT * FROM grants WHERE project_id = ? ORDER BY created_at, repository_id',
-      normalizeUuid(projectId),
-    ).map((row) => ({
+    return this.listAllGrants({ projectId });
+  }
+
+  /** Grants, optionally narrowed to one project and/or one repository. */
+  listAllGrants(filter: { projectId?: string; repositoryId?: string } = {}): Grant[] {
+    const where: string[] = [];
+    const params: string[] = [];
+    if (filter.projectId !== undefined) {
+      where.push('project_id = ?');
+      params.push(normalizeUuid(filter.projectId));
+    }
+    if (filter.repositoryId !== undefined) {
+      where.push('repository_id = ?');
+      params.push(normalizeUuid(filter.repositoryId));
+    }
+    const sql = `SELECT * FROM grants${where.length ? ` WHERE ${where.join(' AND ')}` : ''} ORDER BY created_at, project_id, repository_id`;
+    return this.all(sql, ...params).map((row) => ({
       projectId: str(row.project_id),
       repositoryId: str(row.repository_id),
       access: str(row.access) as Access,
@@ -429,6 +464,13 @@ export class Store {
       createdAt: str(row.created_at),
       deletedAt: strOrNull(row.deleted_at),
     };
+  }
+
+  /** Soft-deleted items (not items that are hidden only because their repository is deleted), newest first. */
+  listDeletedItems(): Item[] {
+    return this.all('SELECT id FROM items WHERE deleted_at IS NOT NULL ORDER BY deleted_at DESC, id').map(
+      (row) => this.getItem(str(row.id)) as Item,
+    );
   }
 
   setItemDeleted(id: string, deleted: boolean): void {
