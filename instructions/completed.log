@@ -5,3 +5,4 @@
 521deebe-3b89-4468-801f-4a480801a7dc | 0005 REST API v1 완료 (§6-1 엔드포인트, ETag·If-None-Match 304, problem+json, 파일 경로 정규화, 요청 본문 제한, 권한별 통합 테스트) | 2026-12-16 21:43:03 +0900
 ae13753f-4433-404e-948e-36b83965cd94 | MCP 서버: POST /mcp(Streamable HTTP, stateless, 2026-07-28), 권한별 읽기/쓰기 도구, 401+WWW-Authenticate, Origin 검사(HCS_ALLOWED_ORIGINS) | 2026-12-17 17:46:03 +0900
 aac6f62f-f61f-4b85-9c7c-4bb00bf7febe | 0007 웹 UI API와 관리 기능 완료 (/ui/api/admin 프로젝트·저장소·연결·토큰 관리, 삭제 항목 조회·복구, REST와 콘텐츠 핸들러 공유, 비admin 404, 감사 기록) | 2026-12-22 21:50:09 +0900
+abc7e724-3c42-4078-a03c-47090db7574d | 0008 웹 UI 화면 완료 (빌드 없는 import map 구성, CSP, 로그인·둘러보기·검색, CodeMirror 편집기, md 미리보기 정제, jsdiff+diff2html 비교·되돌리기, 복제·삭제, admin 화면, 토큰 값 1회 표시, XSS 테스트) | 2026-12-22 21:54:15 +0900
