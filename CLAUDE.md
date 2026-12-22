@@ -6,6 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 Implementation follows the instructions in `instructions/` in order (0001 → 0009); each starts only when the user asks.
 
+- `references/DEPLOY.md` (`DEPLOY_ko.md`) — deployment and operations guide; the example files it uses are in `deploy/` (env, systemd units incl. a backup timer, nginx, Caddy, fail2ban, logrotate).
 - `references/SPEC.md` — the agreed specification v2 (2026-11-24) and the source of truth for what to build. `references/SPEC_ko.md` is its Korean translation; keep the two in sync. If the implementation needs to differ from the spec, ask before changing either.
 - `agent-harness-tui` — the companion client (a separate Rust project). It is **not** in this repo; it generated `harness.toml`, `harness.lock.json`, `instructions/agent-db.*` and the managed block below. When available, run it from the project root; it never searches parent dirs, inits Git, commits, or pushes.
 - `CLAUDE_ko.md` — the Korean counterpart of this file. Guidance documents come in English/Korean pairs, so mirror changes made outside the managed block there.
@@ -22,6 +23,7 @@ npm run typecheck    # tsc --noEmit
 npm run lint         # biome check .   (npm run format to apply formatting)
 npm test             # node --test 'src/**/*.test.ts'
 npm run check        # typecheck + lint + test
+npm run backup -- <file> [--force]   # online backup of HCS_DB_PATH (safe while the server runs)
 node --test src/http/app.test.ts                          # one test file
 node --test --test-name-pattern='health' 'src/**/*.test.ts'   # tests by name
 ```
@@ -30,7 +32,8 @@ Tests use `node:test` + `node:assert`; HTTP handlers are tested in-process with 
 
 ## Code layout
 
-- `src/main.ts` — process entry: loads config, starts the Hono app on `@hono/node-server`.
+- `src/main.ts` — process entry: loads config (a bad value exits with a one-line error; an unwritable `HCS_LOG_FILE` too), logs the config summary (`describeConfig`, password only as set/unset) and warnings, starts the Hono app on `@hono/node-server`.
+- `src/backup.ts` + `src/ops/backup.ts` — `npm run backup`: SQLite online backup API into one file, then `integrity_check`. `src/ops/deploy.test.ts` keeps `deploy/` (fail2ban filter vs. the log format and spec §8-1, env example vs. `loadConfig`, proxy body limits) in step with the code.
 - `src/config.ts` — configuration from `HCS_*` environment variables (`HCS_BIND`, `HCS_DB_PATH`, size limits `HCS_MAX_*`, `HCS_ADMIN_PASSWORD`, `HCS_TRUSTED_PROXIES`, `HCS_LOG_FILE`, `HCS_ALLOWED_ORIGINS`).
 - `src/http/app.ts` — `createApp()` builds the Hono app; REST (`/v1`), MCP and web UI API (`/ui/api`) are mounted here as they are added.
 - `src/storage/` — SQLite via `node:sqlite` (`DatabaseSync`; Node 24.22 lacks the newer `Database` name). `schema.ts` holds append-only migrations (never edit an applied one); `db.ts` opens the DB (WAL, foreign keys) and provides savepoint-based `transaction()`; `normalize.ts` implements the naming rules of spec §4-1 (NFC, case-insensitive `*_key` columns); `limits.ts` the §7-1 size limits; `store.ts` is the data-access class. Business rules (frontmatter, version-tag automation, permissions) belong to the domain layer, not here.

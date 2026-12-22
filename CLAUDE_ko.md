@@ -6,6 +6,7 @@
 
 구현은 `instructions/`의 지시서 순서(0001 → 0009)를 따르며, 각 지시서는 사용자가 요청할 때 시작한다.
 
+- `references/DEPLOY.md`(`DEPLOY_ko.md`) — 배포·운영 안내. 쓰는 예시 파일은 `deploy/`에 있다(env, 백업 타이머를 포함한 systemd 유닛, nginx, Caddy, fail2ban, logrotate).
 - `references/SPEC.md` — 합의된 명세 v2(2026-11-24). 무엇을 만들지에 대한 기준 문서다. `references/SPEC_ko.md`는 그 한국어 번역본이며 두 파일을 함께 맞춘다. 구현이 명세와 달라져야 하면 어느 쪽도 바꾸기 전에 먼저 묻는다.
 - `agent-harness-tui` — 짝을 이루는 클라이언트(별도 Rust 프로젝트). 이 저장소에는 **없다.** `harness.toml`, `harness.lock.json`, `instructions/agent-db.*`, 아래 관리 블록을 이 도구가 만들었다. 실행할 때는 프로젝트 루트에서 실행한다. 상위 디렉터리를 찾거나 Git 초기화·커밋·푸시를 하지 않는다.
 - `CLAUDE_ko.md` — `CLAUDE.md`의 한국어 짝(이 파일). 지침 문서는 영어·한국어 쌍으로 둔다.
@@ -22,6 +23,7 @@ npm run typecheck    # tsc --noEmit
 npm run lint         # biome check .   (포맷 적용은 npm run format)
 npm test             # node --test 'src/**/*.test.ts'
 npm run check        # typecheck + lint + test
+npm run backup -- <file> [--force]   # HCS_DB_PATH 온라인 백업(서버 실행 중에도 안전)
 node --test src/http/app.test.ts                          # 테스트 파일 하나
 node --test --test-name-pattern='health' 'src/**/*.test.ts'   # 이름으로 고르기
 ```
@@ -30,7 +32,8 @@ node --test --test-name-pattern='health' 'src/**/*.test.ts'   # 이름으로 고
 
 ## 코드 구조
 
-- `src/main.ts` — 프로세스 시작점: 설정을 읽고 `@hono/node-server`로 Hono 앱을 띄운다.
+- `src/main.ts` — 프로세스 진입점: 설정을 읽고(잘못된 값이나 쓸 수 없는 `HCS_LOG_FILE`이면 한 줄 오류로 종료), 설정 요약(`describeConfig`, 비밀번호는 set/unset으로만)과 경고를 로그에 남긴 뒤 `@hono/node-server`로 Hono 앱을 띄운다.
+- `src/backup.ts` + `src/ops/backup.ts` — `npm run backup`: SQLite 온라인 백업 API로 파일 하나에 복사한 뒤 `integrity_check`. `src/ops/deploy.test.ts`는 `deploy/`(fail2ban 필터와 로그 형식·명세 §8-1, env 예시와 `loadConfig`, 프록시 본문 제한)를 코드와 맞춰 둔다.
 - `src/config.ts` — `HCS_*` 환경변수에서 읽는 설정(`HCS_BIND`, `HCS_DB_PATH`, 크기 제한 `HCS_MAX_*`, `HCS_ADMIN_PASSWORD`, `HCS_TRUSTED_PROXIES`, `HCS_LOG_FILE`, `HCS_ALLOWED_ORIGINS`).
 - `src/http/app.ts` — `createApp()`이 Hono 앱을 만든다. REST(`/v1`), MCP, 웹 UI API(`/ui/api`)는 추가될 때 여기에 붙인다.
 - `src/storage/` — `node:sqlite` 기반 SQLite(`DatabaseSync`, Node 24.22에는 새 이름 `Database`가 없다). `schema.ts`는 추가만 하는 마이그레이션(적용된 것은 고치지 않는다), `db.ts`는 DB 열기(WAL, 외래 키)와 savepoint 기반 `transaction()`, `normalize.ts`는 명세 §4-1 이름 규칙(NFC, 대소문자 무시 `*_key` 열), `limits.ts`는 §7-1 크기 제한, `store.ts`는 데이터 접근 클래스다. 업무 규칙(frontmatter, 버전 태그 자동화, 권한)은 여기가 아니라 도메인 계층에 둔다.
