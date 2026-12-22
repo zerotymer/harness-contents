@@ -1,7 +1,7 @@
 # 0007 — 웹 UI API와 관리 기능
 
 > UUID: aac6f62f-f61f-4b85-9c7c-4bb00bf7febe
-> Status: IN_PROGRESS
+> Status: DONE
 
 > 착수 조건: 사용자가 이 지시서의 구현을 명시적으로 요청할 때만 시작한다. 기준 문서는 `references/SPEC.md`(번역본 `references/SPEC_ko.md`)이며, 명세와 다르게 해야 할 일이 생기면 구현하지 말고 먼저 묻는다.
 
