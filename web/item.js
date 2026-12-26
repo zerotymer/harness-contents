@@ -2,8 +2,9 @@
 import { createTwoFilesPatch } from 'diff';
 import { api, filePath, itemPath } from './api.js';
 import { canWrite, isAdmin, navigate, repoById, repoLabel, splitList, state } from './app.js';
-import { action, copy, describeError, fmtTime, h, mount, toast, trustedHtml } from './dom.js';
+import { action, copy, describeError, describeWarning, fmtTime, h, mount, toast, trustedHtml } from './dom.js';
 import { createEditor } from './editor.js';
+import { t } from './i18n.js';
 import { createRenderer } from './markdown.js';
 
 const renderer = createRenderer(window);
@@ -38,12 +39,12 @@ async function itemView({ rid, iid }, query) {
 
   const showFile = async (path) => {
     for (const li of fileList.children) li.classList.toggle('active', li.dataset.path === path);
-    mount(fileBox, h('p.muted', 'Loading…'));
+    mount(fileBox, h('p.muted', t('Loading…')));
     try {
       const text = await fetchFile(rid, iid, ref, path, deleted);
       mount(
         fileBox,
-        h('div.filehead', h('strong', path), ' ', h('button.link', { onclick: () => copy(text) }, 'copy')),
+        h('div.filehead', h('strong', path), ' ', h('button.link', { onclick: () => copy(text) }, t('copy'))),
         isMarkdown(path) ? preview(text) : h('pre.code', text),
       );
     } catch (error) {
@@ -73,13 +74,16 @@ async function itemView({ rid, iid }, query) {
           forkBox,
           h(
             'p',
-            'Forked from ',
+            t('Forked from '),
             h('a', { href: `#/item/${origin.repository_id}/${origin.item_id}?ref=${origin.rev}` }, origin.address),
             s.origin_deleted
-              ? ' (origin deleted)'
+              ? t(' (origin deleted)')
               : s.behind > 0
-                ? ` — the origin has ${s.behind} newer revision(s) (latest ${s.origin_latest_rev}).`
-                : ' — up to date with the origin.',
+                ? t(' — the origin has {count} newer revision(s) (latest {rev}).', {
+                    count: s.behind,
+                    rev: s.origin_latest_rev,
+                  })
+                : t(' — up to date with the origin.'),
           ),
         );
       })
@@ -88,24 +92,24 @@ async function itemView({ rid, iid }, query) {
 
   const actions = h(
     'div.actions',
-    writable && h('a.button.primary', { href: `#/edit/${rid}/${iid}` }, 'Edit'),
-    h('a.button', { href: `#/history/${rid}/${iid}${deleted ? '?deleted=1' : ''}` }, 'History & compare'),
+    writable && h('a.button.primary', { href: `#/edit/${rid}/${iid}` }, t('Edit')),
+    h('a.button', { href: `#/history/${rid}/${iid}${deleted ? '?deleted=1' : ''}` }, t('History & compare')),
     state.repos.some((r) => r.access === 'write') &&
       !deleted &&
-      h('button', { onclick: () => forkDialog(item) }, 'Fork'),
-    writable && h('button', { onclick: () => aliasDialog(item) }, 'Aliases'),
+      h('button', { onclick: () => forkDialog(item) }, t('Fork')),
+    writable && h('button', { onclick: () => aliasDialog(item) }, t('Aliases')),
     writable &&
       h(
         'button.danger',
         {
           onclick: action(async () => {
-            if (!confirm('Delete this item? It can be restored only by the admin.')) return;
+            if (!confirm(t('Delete this item? It can be restored only by the admin.'))) return;
             await api(itemPath(rid, iid), { method: 'DELETE' });
-            toast('Deleted.');
+            toast(t('Deleted.'));
             navigate(`#/repo/${rid}`);
           }),
         },
-        'Delete',
+        t('Delete'),
       ),
     isAdmin() &&
       deleted &&
@@ -114,11 +118,11 @@ async function itemView({ rid, iid }, query) {
         {
           onclick: action(async () => {
             await api(`/admin${itemPath(rid, iid)}/restore`, { method: 'POST' });
-            toast('Restored.');
+            toast(t('Restored.'));
             navigate(`#/item/${rid}/${iid}`);
           }),
         },
-        'Restore',
+        t('Restore'),
       ),
   );
 
@@ -126,42 +130,45 @@ async function itemView({ rid, iid }, query) {
     'section.item',
     h(
       'p.crumbs',
-      h('a', { href: '#/' }, 'Content'),
+      h('a', { href: '#/' }, t('Content')),
       ' / ',
       h('a', { href: `#/repo/${rid}` }, repoLabel(repoById(rid))),
       ' / ',
       item.aliases[0] || iid.slice(0, 8),
     ),
-    h('h1', item.aliases.join(', ') || iid, deleted && h('span.badge.danger', 'deleted')),
+    h('h1', item.aliases.join(', ') || iid, deleted && h('span.badge.danger', t('deleted'))),
     h(
       'p',
       h('code', item.resolved_address),
       ' ',
-      h('button.link', { onclick: () => copy(item.address) }, 'copy address'),
+      h('button.link', { onclick: () => copy(item.address) }, t('copy address')),
     ),
     h(
       'dl.meta',
-      h('dt', 'Kind'),
+      h('dt', t('Kind')),
       h('dd', item.kind),
-      h('dt', 'Revision'),
-      h('dd', `${item.rev}${ref ? ` (ref ${ref})` : ' (latest)'} · ${fmtTime(item.revised_at)}`),
-      h('dt', 'Version'),
+      h('dt', t('Revision')),
+      h(
+        'dd',
+        `${ref ? t('{rev} (ref {ref})', { rev: item.rev, ref }) : t('{rev} (latest)', { rev: item.rev })} · ${fmtTime(item.revised_at)}`,
+      ),
+      h('dt', t('Version')),
       h('dd', item.version ?? '—'),
-      h('dt', 'Tags'),
+      h('dt', t('Tags')),
       h('dd', item.tags.length ? item.tags.join(', ') : '—'),
-      h('dt', 'Version tags'),
+      h('dt', t('Version tags')),
       h('dd', item.version_tags.length ? item.version_tags.map((t) => `${t.name} → ${t.rev}`).join(', ') : '—'),
-      h('dt', 'Attributes'),
+      h('dt', t('Attributes')),
       h(
         'dd',
         Object.keys(item.attributes).length ? h('pre.code.small', JSON.stringify(item.attributes, null, 2)) : '—',
       ),
-      h('dt', 'Message'),
+      h('dt', t('Message')),
       h('dd', item.message || '—'),
     ),
     forkBox,
     actions,
-    h('div.split', h('div.side', h('h3', 'Files'), fileList), fileBox),
+    h('div.split', h('div.side', h('h3', t('Files')), fileList), fileBox),
   );
   showFile(mainFileOf(item.files).path);
   return view;
@@ -184,10 +191,10 @@ function forkDialog(item) {
   );
   const aliases = h('input', { value: item.aliases.join(', ') });
   const el = dialog(
-    'Fork item',
-    h('p', 'Copies this revision into a repository you can write, as a new item that records its origin.'),
-    h('label', 'Into repository', select),
-    h('label', 'Aliases (comma-separated)', aliases),
+    t('Fork item'),
+    h('p', t('Copies this revision into a repository you can write, as a new item that records its origin.')),
+    h('label', t('Into repository'), select),
+    h('label', t('Aliases (comma-separated)'), aliases),
     h(
       'div.actions',
       h(
@@ -199,13 +206,13 @@ function forkDialog(item) {
               body: { repository_id: select.value, aliases: splitList(aliases.value) },
             });
             el.close();
-            toast('Forked.');
+            toast(t('Forked.'));
             navigate(`#/item/${data.repository_id}/${data.item_id}`);
           }),
         },
-        'Fork',
+        t('Fork'),
       ),
-      h('button', { onclick: () => el.close() }, 'Cancel'),
+      h('button', { onclick: () => el.close() }, t('Cancel')),
     ),
   );
 }
@@ -213,12 +220,12 @@ function forkDialog(item) {
 function aliasDialog(item) {
   const input = h('input', { value: item.aliases.join(', ') });
   const el = dialog(
-    'Aliases',
+    t('Aliases'),
     h(
       'p.muted',
-      'Search-only names; several items may share one. A skill’s SKILL.md name is added automatically on save.',
+      t('Search-only names; several items may share one. A skill’s SKILL.md name is added automatically on save.'),
     ),
-    h('label', 'Aliases (comma-separated)', input),
+    h('label', t('Aliases (comma-separated)'), input),
     h(
       'div.actions',
       h(
@@ -230,13 +237,13 @@ function aliasDialog(item) {
               body: { aliases: splitList(input.value) },
             });
             el.close();
-            toast('Saved.');
+            toast(t('Saved.'));
             navigate(location.hash);
           }),
         },
-        'Save',
+        t('Save'),
       ),
-      h('button', { onclick: () => el.close() }, 'Cancel'),
+      h('button', { onclick: () => el.close() }, t('Cancel')),
     ),
   );
 }
@@ -268,14 +275,14 @@ async function editorView({ rid, iid }) {
   let title;
   let nextKey = 0;
   if (creating) {
-    title = `New item in ${repoLabel(repoById(rid))}`;
+    title = t('New item in {repo}', { repo: repoLabel(repoById(rid)) });
     files = TEMPLATES[kind].map((f) => ({ ...f, key: nextKey++, scriptLang: undefined }));
   } else {
     const res = await api(itemPath(rid, iid));
     etag = res.etag;
     const item = res.data;
     kind = item.kind;
-    title = `Edit ${item.aliases[0] || iid.slice(0, 8)} (based on revision ${item.rev})`;
+    title = t('Edit {name} (based on revision {rev})', { name: item.aliases[0] || iid.slice(0, 8), rev: item.rev });
     files = await Promise.all(
       item.files.map(async (f) => ({
         key: nextKey++,
@@ -291,14 +298,14 @@ async function editorView({ rid, iid }) {
   const editorBox = h('div.editor');
   const previewBox = h('div.preview-pane');
   const fileList = h('ul.files');
-  const pathInput = h('input', { placeholder: 'path, e.g. scripts/run.js' });
+  const pathInput = h('input', { placeholder: t('path, e.g. scripts/run.js') });
   const langSelect = h(
     'select',
-    h('option', { value: 'auto' }, 'script language: from extension'),
-    h('option', { value: 'none' }, 'not a script'),
+    h('option', { value: 'auto' }, t('script language: from extension')),
+    h('option', { value: 'none' }, t('not a script')),
     SCRIPT_LANGS.map((l) => h('option', { value: l }, l)),
   );
-  const message = h('input', { placeholder: 'What changed (optional)' });
+  const message = h('input', { placeholder: t('What changed (optional)') });
   const kindSelect = h(
     'select',
     { disabled: !creating },
@@ -311,7 +318,7 @@ async function editorView({ rid, iid }) {
     previewTimer = setTimeout(() => {
       mount(
         previewBox,
-        isMarkdown(active.path) ? preview(active.body) : h('p.muted', 'No preview for this file type.'),
+        isMarkdown(active.path) ? preview(active.body) : h('p.muted', t('No preview for this file type.')),
       );
     }, 150);
   };
@@ -343,14 +350,14 @@ async function editorView({ rid, iid }) {
         h(
           'li',
           { class: f === active ? 'active' : '' },
-          h('button.link', { onclick: () => select(f) }, f.path || '(no path)'),
+          h('button.link', { onclick: () => select(f) }, f.path || t('(no path)')),
           files.length > 1 &&
             h(
               'button.link.danger',
               {
-                title: 'Remove file',
+                title: t('Remove file'),
                 onclick: () => {
-                  if (!confirm(`Remove ${f.path}?`)) return;
+                  if (!confirm(t('Remove {path}?', { path: f.path }))) return;
                   files = files.filter((x) => x !== f);
                   editor.forget(f.key);
                   dirty = true;
@@ -389,10 +396,10 @@ async function editorView({ rid, iid }) {
   });
 
   const addFile = () => {
-    const path = prompt('Path of the new file (e.g. scripts/run.js):');
+    const path = prompt(t('Path of the new file (e.g. scripts/run.js):'));
     if (!path) return;
     if (files.some((f) => f.path.toLowerCase() === path.trim().toLowerCase())) {
-      toast('A file with that path exists (paths are case-insensitive).', 'error');
+      toast(t('A file with that path exists (paths are case-insensitive).'), 'error');
       return;
     }
     const file = { key: nextKey++, path: path.trim(), body: '', scriptLang: undefined };
@@ -418,12 +425,17 @@ async function editorView({ rid, iid }) {
     }
     const saved = res.data;
     dirty = false;
-    for (const w of saved.warnings ?? []) toast(w, 'warn');
+    for (const w of saved.warnings ?? []) toast(describeWarning(w), 'warn');
     if (saved.version_tag) {
       const prev = saved.version_tag.previous_rev;
-      toast(`Version tag ${saved.version_tag.name} ${prev ? `moved from revision ${prev}` : 'created'}.`);
+      const { name } = saved.version_tag;
+      toast(
+        prev
+          ? t('Version tag {name} moved from revision {rev}.', { name, rev: prev })
+          : t('Version tag {name} created.', { name }),
+      );
     }
-    toast(`Saved revision ${saved.rev}.`);
+    toast(t('Saved revision {rev}.', { rev: saved.rev }));
     navigate(`#/item/${saved.repository_id}/${saved.item_id}`);
   });
 
@@ -441,24 +453,30 @@ async function editorView({ rid, iid }) {
     h('h1', title),
     h(
       'div.toolbar',
-      h('label.inline', 'Kind ', kindSelect),
-      h('button', { onclick: addFile }, 'Add file'),
+      h('label.inline', t('Kind '), kindSelect),
+      h('button', { onclick: addFile }, t('Add file')),
       h('span.spacer'),
       message,
-      h('button.primary', { onclick: save }, creating ? 'Create' : 'Save'),
-      h('a.button', { href: creating ? `#/repo/${rid}` : `#/item/${rid}/${iid}` }, 'Cancel'),
+      h('button.primary', { onclick: save }, creating ? t('Create') : t('Save')),
+      h('a.button', { href: creating ? `#/repo/${rid}` : `#/item/${rid}/${iid}` }, t('Cancel')),
     ),
     h(
       'div.workspace',
-      h('div.side', h('h3', 'Files'), fileList, h('label', 'Path', pathInput), h('label', 'Script', langSelect)),
+      h(
+        'div.side',
+        h('h3', t('Files')),
+        fileList,
+        h('label', t('Path'), pathInput),
+        h('label', t('Script'), langSelect),
+      ),
       editorBox,
       previewBox,
     ),
     h(
       'p.muted',
-      'The frontmatter is the source of truth for tags, version and attributes. Saving with ',
+      t('The frontmatter is the source of truth for tags, version and attributes. Saving with '),
       h('code', 'version: X'),
-      ' points the version tag X at the new revision.',
+      t(' points the version tag X at the new revision.'),
     ),
   );
   // After the router has attached the view.
@@ -509,7 +527,7 @@ async function historyView({ rid, iid }, query) {
   const from = Number(query.get('from') ?? revisions[1]?.rev ?? newest);
   const to = Number(query.get('to') ?? newest);
   const format = query.get('format') === 'line-by-line' ? 'line-by-line' : 'side-by-side';
-  const diffBox = h('div.diff', h('p.muted', 'Comparing…'));
+  const diffBox = h('div.diff', h('p.muted', t('Comparing…')));
   const base = `#/history/${rid}/${iid}`;
   const go = (changes) => {
     const params = new URLSearchParams({ from: String(from), to: String(to), format, ...changes });
@@ -519,13 +537,13 @@ async function historyView({ rid, iid }, query) {
 
   const revert = (rev) =>
     action(async () => {
-      if (!confirm(`Create revision ${newest + 1} with the content of revision ${rev}?`)) return;
+      if (!confirm(t('Create revision {next} with the content of revision {rev}?', { next: newest + 1, rev }))) return;
       const { data: saved } = await api(`${itemPath(rid, iid)}/revert`, {
         method: 'POST',
         body: { to: rev },
         headers: { 'if-match': latest.etag },
       });
-      toast(`Reverted: revision ${saved.rev} has the content of revision ${rev}.`);
+      toast(t('Reverted: revision {next} has the content of revision {rev}.', { next: saved.rev, rev }));
       go({ from: String(rev), to: String(saved.rev) });
     });
 
@@ -535,13 +553,13 @@ async function historyView({ rid, iid }, query) {
       'thead',
       h(
         'tr',
-        h('th', 'From'),
-        h('th', 'To'),
-        h('th', 'Rev'),
-        h('th', 'Version'),
-        h('th', 'Tags here'),
-        h('th', 'Message'),
-        h('th', 'Saved'),
+        h('th', t('From')),
+        h('th', t('To')),
+        h('th', t('Rev')),
+        h('th', t('Version')),
+        h('th', t('Tags here')),
+        h('th', t('Message')),
+        h('th', t('Saved')),
         h('th', ''),
       ),
     ),
@@ -568,7 +586,7 @@ async function historyView({ rid, iid }, query) {
           h('td', r.version_tags.join(', ') || ''),
           h('td', r.message || ''),
           h('td', fmtTime(r.created_at)),
-          h('td', writable && r.rev !== newest && h('button.small', { onclick: revert(r.rev) }, 'Revert to this')),
+          h('td', writable && r.rev !== newest && h('button.small', { onclick: revert(r.rev) }, t('Revert to this'))),
         ),
       ),
     ),
@@ -576,8 +594,8 @@ async function historyView({ rid, iid }, query) {
 
   diffHtml(rid, iid, from, to, deleted, format)
     .then((html) => {
-      if (from === to) return mount(diffBox, h('p.muted', 'Pick two different revisions to compare.'));
-      if (html === null) return mount(diffBox, h('p.muted', 'No differences.'));
+      if (from === to) return mount(diffBox, h('p.muted', t('Pick two different revisions to compare.')));
+      if (html === null) return mount(diffBox, h('p.muted', t('No differences.')));
       trustedHtml(diffBox, html);
     })
     .catch((error) => mount(diffBox, h('p.error', describeError(error))));
@@ -589,19 +607,19 @@ async function historyView({ rid, iid }, query) {
       h('a', { href: `#/repo/${rid}` }, repoLabel(repoById(rid))),
       ' / ',
       h('a', { href: `#/item/${rid}/${iid}${deleted ? '?deleted=1' : ''}` }, latest.data.aliases[0] || iid.slice(0, 8)),
-      ' / history',
+      t(' / history'),
     ),
-    h('h1', 'History'),
+    h('h1', t('History')),
     table,
     h(
       'div.toolbar',
-      h('strong', `Revision ${from} → ${to}`),
+      h('strong', t('Revision {from} → {to}', { from, to })),
       h('span.spacer'),
       h(
         'select',
         { onchange: (e) => go({ format: e.target.value }) },
-        h('option', { value: 'side-by-side', selected: format === 'side-by-side' }, 'side by side'),
-        h('option', { value: 'line-by-line', selected: format === 'line-by-line' }, 'line by line'),
+        h('option', { value: 'side-by-side', selected: format === 'side-by-side' }, t('side by side')),
+        h('option', { value: 'line-by-line', selected: format === 'line-by-line' }, t('line by line')),
       ),
     ),
     diffBox,

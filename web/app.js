@@ -2,6 +2,7 @@
 import { adminRoutes } from './admin.js';
 import { ApiError, api, session } from './api.js';
 import { action, copy, describeError, h, mount, toast } from './dom.js';
+import { lang, switchLang, t } from './i18n.js';
 import { itemRoutes } from './item.js';
 
 const main = document.getElementById('main');
@@ -36,22 +37,30 @@ function renderHeader() {
     me.kind === 'admin'
       ? 'admin'
       : me.kind === 'project'
-        ? `project ${me.project?.aliases[0] || me.project_id.slice(0, 8)} (${me.access})`
-        : 'anonymous (public only)';
+        ? t('project {name} ({access})', {
+            name: me.project?.aliases[0] || me.project_id.slice(0, 8),
+            access: me.access,
+          })
+        : t('anonymous (public only)');
   mount(
     top,
     h(
       'nav',
       h('a.brand', { href: '#/' }, 'Harness contents'),
-      h('a', { href: '#/' }, 'Browse'),
+      h('a', { href: '#/' }, t('Browse')),
       isAdmin() && [
-        h('a', { href: '#/admin/projects' }, 'Projects'),
-        h('a', { href: '#/admin/repos' }, 'Repositories'),
-        h('a', { href: '#/admin/tokens' }, 'Tokens'),
-        h('a', { href: '#/admin/deleted' }, 'Deleted'),
+        h('a', { href: '#/admin/projects' }, t('Projects')),
+        h('a', { href: '#/admin/repos' }, t('Repositories')),
+        h('a', { href: '#/admin/tokens' }, t('Tokens')),
+        h('a', { href: '#/admin/deleted' }, t('Deleted')),
       ],
       h('span.spacer'),
       h('span.who', who),
+      h(
+        'button.link',
+        { lang: lang === 'ko' ? 'en' : 'ko', onclick: () => switchLang(lang === 'ko' ? 'en' : 'ko') },
+        lang === 'ko' ? 'English' : '한국어',
+      ),
       session.token
         ? h(
             'button.link',
@@ -61,9 +70,9 @@ function renderHeader() {
                 navigate('#/login');
               },
             },
-            'Log out',
+            t('Log out'),
           )
-        : h('a', { href: '#/login' }, 'Log in'),
+        : h('a', { href: '#/login' }, t('Log in')),
     ),
   );
 }
@@ -88,15 +97,15 @@ function loginView() {
           password.value = '';
           navigate('#/');
         } catch (error) {
-          if (error instanceof ApiError && error.status === 404) throw new Error('Login failed.');
+          if (error instanceof ApiError && error.status === 404) throw new Error(t('Login failed.'));
           throw error;
         }
       }),
     },
-    h('h2', 'Admin'),
-    h('label', 'Password', password),
-    h('button.primary', { type: 'submit' }, 'Log in'),
-    h('p.muted', 'The admin session lasts 12 hours.'),
+    h('h2', t('Admin')),
+    h('label', t('Password'), password),
+    h('button.primary', { type: 'submit' }, t('Log in')),
+    h('p.muted', t('The admin session lasts 12 hours.')),
   );
   const projectForm = h(
     'form.card',
@@ -106,26 +115,27 @@ function loginView() {
         const value = token.value.trim();
         try {
           const { data } = await api('/me', { token: value });
-          if (data.kind !== 'project') throw new Error('Use the admin form for admin logins.');
+          if (data.kind !== 'project') throw new Error(t('Use the admin form for admin logins.'));
           session.set(value, 'project');
           token.value = '';
           navigate('#/');
         } catch (error) {
-          if (error instanceof ApiError && error.status === 404) throw new Error('Unknown, expired or revoked token.');
+          if (error instanceof ApiError && error.status === 404)
+            throw new Error(t('Unknown, expired or revoked token.'));
           throw error;
         }
       }),
     },
-    h('h2', 'Project token'),
-    h('label', 'Token', token),
-    h('button.primary', { type: 'submit' }, 'Use token'),
-    h('p.muted', 'Kept in this tab only (sessionStorage); never in a cookie.'),
+    h('h2', t('Project token')),
+    h('label', t('Token'), token),
+    h('button.primary', { type: 'submit' }, t('Use token')),
+    h('p.muted', t('Kept in this tab only (sessionStorage); never in a cookie.')),
   );
   return h(
     'section.login',
-    h('h1', 'Log in'),
+    h('h1', t('Log in')),
     h('div.cards', adminForm, projectForm),
-    h('p', h('a', { href: '#/' }, 'Continue without a token'), ' to read public repositories.'),
+    h('p', h('a', { href: '#/' }, t('Continue without a token')), t(' to read public repositories.')),
   );
 }
 
@@ -135,15 +145,15 @@ const KINDS = ['skill', 'reference', 'guidance'];
 
 /** The search form and result list; `fixedRepo` narrows it to one repository. */
 function searchPanel(query, fixedRepo) {
-  const alias = h('input', { name: 'alias', value: query.get('alias') ?? '', placeholder: 'alias' });
-  const tag = h('input', { name: 'tag', value: query.get('tag') ?? '', placeholder: 'tag' });
+  const alias = h('input', { name: 'alias', value: query.get('alias') ?? '', placeholder: t('alias') });
+  const tag = h('input', { name: 'tag', value: query.get('tag') ?? '', placeholder: t('tag') });
   const kind = h(
     'select',
     { name: 'kind' },
-    h('option', { value: '' }, 'any kind'),
+    h('option', { value: '' }, t('any kind')),
     KINDS.map((k) => h('option', { value: k, selected: query.get('kind') === k }, k)),
   );
-  const results = h('div', h('p.muted', 'Searching…'));
+  const results = h('div', h('p.muted', t('Searching…')));
   const base = fixedRepo ? `#/repo/${fixedRepo}` : '#/';
   const form = h(
     'form.search',
@@ -164,7 +174,7 @@ function searchPanel(query, fixedRepo) {
     alias,
     tag,
     kind,
-    h('button', { type: 'submit' }, 'Search'),
+    h('button', { type: 'submit' }, t('Search')),
   );
 
   const params = new URLSearchParams();
@@ -172,7 +182,7 @@ function searchPanel(query, fixedRepo) {
   if (fixedRepo) params.set('repository', fixedRepo);
   api(`/items?${params}`)
     .then(({ data }) => {
-      if (data.items.length === 0) return mount(results, h('p.muted', 'No items.'));
+      if (data.items.length === 0) return mount(results, h('p.muted', t('No items.')));
       mount(
         results,
         h(
@@ -181,11 +191,11 @@ function searchPanel(query, fixedRepo) {
             'thead',
             h(
               'tr',
-              h('th', 'Aliases'),
-              h('th', 'Kind'),
-              h('th', 'Version'),
-              h('th', 'Rev'),
-              !fixedRepo && h('th', 'Repository'),
+              h('th', t('Aliases')),
+              h('th', t('Kind')),
+              h('th', t('Version')),
+              h('th', t('Rev')),
+              !fixedRepo && h('th', t('Repository')),
             ),
           ),
           h(
@@ -220,15 +230,21 @@ function homeView(_params, query) {
   const repos = state.repos;
   return h(
     'section',
-    h('h1', 'Content'),
-    h('h2', 'Repositories'),
+    h('h1', t('Content')),
+    h('h2', t('Repositories')),
     repos.length === 0
-      ? h('p.muted', 'No readable repositories.')
+      ? h('p.muted', t('No readable repositories.'))
       : h(
           'table.list',
           h(
             'thead',
-            h('tr', h('th', 'Repository'), h('th', 'Visibility'), h('th', 'Your access'), h('th', 'Description')),
+            h(
+              'tr',
+              h('th', t('Repository')),
+              h('th', t('Visibility')),
+              h('th', t('Your access')),
+              h('th', t('Description')),
+            ),
           ),
           h(
             'tbody',
@@ -243,7 +259,7 @@ function homeView(_params, query) {
             ),
           ),
         ),
-    h('h2', 'Search'),
+    h('h2', t('Search')),
     searchPanel(query),
   );
 }
@@ -252,18 +268,18 @@ function repoView({ rid }, query) {
   const repo = repoById(rid);
   return h(
     'section',
-    h('p.crumbs', h('a', { href: '#/' }, 'Content'), ' / ', repoLabel(repo)),
+    h('p.crumbs', h('a', { href: '#/' }, t('Content')), ' / ', repoLabel(repo)),
     h('h1', repoLabel(repo)),
     h(
       'p',
       h('code', rid),
       ' ',
-      h('button.link', { onclick: () => copy(rid) }, 'copy'),
-      repo && ` · ${repo.visibility} · your access: ${repo.access}`,
+      h('button.link', { onclick: () => copy(rid) }, t('copy')),
+      repo && ` · ${repo.visibility} · ${t('your access: {access}', { access: repo.access })}`,
     ),
     repo?.description && h('p', repo.description),
-    canWrite(rid) && h('p', h('a.button.primary', { href: `#/new/${rid}` }, 'New item')),
-    isAdmin() && h('p', h('a', { href: `#/admin/repo/${rid}` }, 'Manage repository')),
+    canWrite(rid) && h('p', h('a.button.primary', { href: `#/new/${rid}` }, t('New item'))),
+    isAdmin() && h('p', h('a', { href: `#/admin/repo/${rid}` }, t('Manage repository'))),
     searchPanel(query, rid),
   );
 }
@@ -288,7 +304,7 @@ async function refreshSession() {
     if (error instanceof ApiError && error.status === 404 && session.token) {
       // Expired or revoked: drop it and continue anonymously.
       session.clear();
-      toast('Your token is no longer valid; log in again.', 'error');
+      toast(t('Your token is no longer valid; log in again.'), 'error');
       state.me = (await api('/me')).data;
       state.repos = (await api('/repos')).data.repositories;
     } else {
@@ -326,8 +342,9 @@ async function render() {
     }
     return;
   }
-  mount(main, h('p.error', 'No such page.'));
+  mount(main, h('p.error', t('No such page.')));
 }
 
+mount(main, h('p.muted', t('Loading…')));
 window.addEventListener('hashchange', render);
 render();

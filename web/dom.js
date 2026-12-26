@@ -1,8 +1,9 @@
 // Small DOM helpers. Text always goes in through text nodes (never innerHTML), so stored content is inert;
 // the only HTML insertion is `trustedHtml`, used for the sanitized md preview and the diff view.
+import { lang, locale, t, translateError } from './i18n.js';
 
 /**
- * `h('button.primary', { onclick }, 'Save')`: a tag with optional `.class`es, then attributes/properties,
+ * `h('button.primary', { onclick }, t('Save'))`: a tag with optional `.class`es, then attributes/properties,
  * then children (strings become text nodes; null/false are skipped; arrays are flattened).
  */
 export function h(spec, attrs, ...children) {
@@ -73,25 +74,30 @@ export function action(fn) {
 }
 
 const ERROR_TEXT = {
-  not_found: 'Not found, or not permitted.',
-  precondition_failed: 'Someone saved a newer revision. Reload and apply your change again.',
-  precondition_required: 'The save needs the revision it is based on. Reload and try again.',
-  limit_exceeded: 'Too large.',
+  not_found: t('Not found, or not permitted.'),
+  precondition_failed: t('Someone saved a newer revision. Reload and apply your change again.'),
+  precondition_required: t('The save needs the revision it is based on. Reload and try again.'),
 };
 
 export function describeError(error) {
-  if (error?.code && ERROR_TEXT[error.code] && error.code !== 'limit_exceeded') return ERROR_TEXT[error.code];
-  return error?.message || String(error);
+  if (error?.code && ERROR_TEXT[error.code]) return ERROR_TEXT[error.code];
+  return translateError(lang, error?.code, error?.message) || error?.message || String(error);
+}
+
+/** A save warning from the API; the only kind is a large file (`src/storage/limits.ts`). */
+export function describeWarning(warning) {
+  const large = /^(.*): file is larger than (\d+) bytes$/s.exec(warning);
+  return large ? t('{path}: file is larger than {bytes} bytes', { path: large[1], bytes: large[2] }) : warning;
 }
 
 /** Copies text to the clipboard with feedback. */
 export async function copy(text) {
   try {
     await navigator.clipboard.writeText(text);
-    toast('Copied.');
+    toast(t('Copied.'));
   } catch {
-    toast('Copy failed; select the text and copy it by hand.', 'error');
+    toast(t('Copy failed; select the text and copy it by hand.'), 'error');
   }
 }
 
-export const fmtTime = (iso) => (iso ? new Date(iso).toLocaleString() : '—');
+export const fmtTime = (iso) => (iso ? new Date(iso).toLocaleString(locale) : '—');

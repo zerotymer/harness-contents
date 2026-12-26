@@ -161,6 +161,7 @@ Manage and serve the **skills, references and guidance docs** that project agent
 - `/ui/api/*` is not a public contract. It is unversioned and changes together with the web UI. (Note: it is reachable over HTTP, so someone holding an admin token can call it directly. The split marks the intended scope — admin tokens are not for automation — and is not a security mechanism.)
 - `write` permission: edit md, add files, compare revisions (diff), fork, revert, delete.
 - The md editor and diff view use external libraries (§11).
+- UI language: Korean and English. The first visit follows the browser language (English if it is neither); a choice made in the header is kept in `localStorage`. Only the UI's own texts are translated: stored content and API values (`skill`, `private`, `read`, …) are shown as they are. REST, MCP and `/ui/api/*` responses stay in English; the web UI translates errors by their `code`.
 
 ## 7. Storage
 
@@ -256,6 +257,7 @@ Multiple admins, per-team admin delegation, permanent deletion, rate limiting, p
 - Default size limits: §7-1.
 - MCP: `POST /mcp` (Streamable HTTP, stateless). Authentication failures return the standard `401` + `WWW-Authenticate: Bearer` (RFC 6750); `Origin` is validated against `HCS_ALLOWED_ORIGINS`.
 - Tech stack fixed per §11 after instruction 0001: Hono, `node:sqlite`, MCP TypeScript SDK v2, Biome, `node:test`, no build step.
+- The web UI supports Korean and English (§6-3; added 2026-12-27, instruction 0010).
 
 ## 11. Tech stack (fixed by instruction 0001, 2026-11-24)
 

@@ -4,7 +4,7 @@
 
 ## 현재 상태
 
-구현은 `instructions/`의 지시서 순서(0001 → 0009)를 따르며, 각 지시서는 사용자가 요청할 때 시작한다.
+구현은 `instructions/`의 지시서 순서(0001 → 0010)를 따르며, 각 지시서는 사용자가 요청할 때 시작한다.
 
 - `references/DEPLOY.md`(`DEPLOY_ko.md`) — 배포·운영 안내. 쓰는 예시 파일은 `deploy/`에 있다(env, 백업 타이머를 포함한 systemd 유닛, nginx, Caddy, fail2ban, logrotate).
 - `references/SPEC.md` — 합의된 명세 v2(2026-11-24). 무엇을 만들지에 대한 기준 문서다. `references/SPEC_ko.md`는 그 한국어 번역본이며 두 파일을 함께 맞춘다. 구현이 명세와 달라져야 하면 어느 쪽도 바꾸기 전에 먼저 묻는다.
@@ -46,7 +46,7 @@ node --test --test-name-pattern='health' 'src/**/*.test.ts'   # 이름으로 고
 - `src/mcp/server.ts` — MCP(명세 §6-2). SDK v2의 `createMcpHandler`로 `POST /mcp`를 제공한다. 요청마다 새 `McpServer`를 만들고, 보이는 도구는 주체에 따라 다르다(읽기 도구는 모두, `put_item`/`fork_item`은 `write` 프로젝트 토큰만). 주체는 `authInfo.extra`로 넘기며 토큰 값은 넘기지 않는다. 도구 오류는 REST와 같은 코드를 쓰고, `not_found`는 언제나 같은 내용이다. 2025 시대 클라이언트는 SDK의 stateless 대체 경로가 처리한다. `app.ts`는 인증 전에 `Origin`을 `HCS_ALLOWED_ORIGINS`와 비교한다(`403`). 테스트는 2026-07-28에 고정한 실제 SDK 클라이언트(`@modelcontextprotocol/client`)를 쓴다.
 - `src/http/ui.ts` — 웹 UI API(명세 §6-3), `/ui/api`에 붙고 버전이 없다. 공용 항목 경로(admin이면 읽기에서 `include_deleted=true`를 따른다), `/me`, `/repos`, `/items` 검색, 되돌리기, 별칭, 복제 상태. `/ui/api/admin/{projects,repos,grants,tokens,items/deleted}`와 항목 복구는 admin이 아니면 같은 `404`로 답하고 `Cache-Control: no-store`를 보낸다.
 - `src/http/web.ts` — 빌드 단계 없이 웹 UI를 제공한다. `/ui/`의 페이지(`/`와 `/ui`는 여기로 넘긴다)에는 import map이 들어 있고, CSP는 같은 출처의 스크립트와 해시로 지정한 그 import map만 허용한다. `web/`은 `/ui/assets/*`로, 명세 §11 라이브러리(와 `package.json`으로 찾은 의존 패키지)의 ES 모듈은 `node_modules`에서 `/ui/vendor/*`로 내보낸다. diff2html은 ES 빌드를 브라우저가 불러올 수 없어서 UMD 브라우저 번들(`window.Diff2Html`)로 불러온다. 경로는 `web/`과 매핑된 패키지 밖으로 나갈 수 없다.
-- `web/` — 브라우저 쪽 코드. 브라우저가 그대로 실행하므로 TypeScript가 아닌 일반 ES 모듈이다. `app.js`(해시 라우터, 로그인, 둘러보기·검색), `item.js`(항목 보기, CodeMirror 편집기, jsdiff + diff2html 이력 비교, 되돌리기, 복제, 삭제), `admin.js`(프로젝트·저장소·연결·토큰 — 새 토큰 값은 한 번만 표시 —, 삭제된 항목), `markdown.js`(markdown-it `html: false` + DOMPurify. Node 테스트에서도 jsdom으로 쓴다), `api.js`(`sessionStorage`의 토큰을 Bearer 헤더로, 쿠키 없음), `dom.js`(텍스트만 넣는 DOM 도우미, `trustedHtml`은 정제된 출력에만). 미리보기 XSS 테스트는 `src/http/preview.test.ts`다.
+- `web/` — 브라우저 쪽 코드. 브라우저가 그대로 실행하므로 TypeScript가 아닌 일반 ES 모듈이다. `app.js`(해시 라우터, 로그인, 둘러보기·검색), `item.js`(항목 보기, CodeMirror 편집기, jsdiff + diff2html 이력 비교, 되돌리기, 복제, 삭제), `admin.js`(프로젝트·저장소·연결·토큰 — 새 토큰 값은 한 번만 표시 —, 삭제된 항목), `markdown.js`(markdown-it `html: false` + DOMPurify. Node 테스트에서도 jsdom으로 쓴다), `api.js`(`sessionStorage`의 토큰을 Bearer 헤더로, 쿠키 없음), `dom.js`(텍스트만 넣는 DOM 도우미, `trustedHtml`은 정제된 출력에만), `i18n.js` + `ko.js`(UI 언어, 명세 §6-3. 모든 UI 문구는 `t('영어 원문')`처럼 문자열 리터럴로 감싸고 한국어를 `ko.js`에 넣는다. 새 API 오류 코드는 `koErrors`에 넣는다. 둘 다 `src/http/i18n.test.ts`가 검사한다). 미리보기 XSS 테스트는 `src/http/preview.test.ts`다.
 
 ## 이 서비스는 무엇인가
 
