@@ -3,11 +3,12 @@
 import { api } from './api.js';
 import { isAdmin, navigate, repoLabel, splitList } from './app.js';
 import { action, copy, fmtTime, h, mount, toast } from './dom.js';
+import { t } from './i18n.js';
 
 const UUID = '[0-9a-f-]{36}';
 
 function requireAdmin() {
-  if (!isAdmin()) throw new Error('Admin only. Log in as the admin.');
+  if (!isAdmin()) throw new Error(t('Admin only. Log in as the admin.'));
 }
 
 const projectLabel = (p) => p.aliases[0] || p.description || p.id.slice(0, 8);
@@ -33,7 +34,7 @@ function issueTokenForm(projects, fixedProject) {
         projects.map((p) => h('option', { value: p.id }, projectLabel(p))),
       );
   const access = accessSelect('read');
-  const label = h('input', { placeholder: 'label, e.g. ci or agent name' });
+  const label = h('input', { placeholder: t('label, e.g. ci or agent name') });
   const expires = h('input', { type: 'date' });
   const result = h('div');
   const form = h(
@@ -65,86 +66,101 @@ function issueTokenForm(projects, fixedProject) {
           result,
           h(
             'div.once',
-            h('strong', 'Copy this token now. It is shown only once and cannot be retrieved later.'),
-            h('div.row', valueBox, h('button', { type: 'button', onclick: () => copy(data.value) }, 'Copy')),
-            h('button.link', { type: 'button', onclick: () => mount(result) }, 'I have stored it — hide'),
+            h('strong', t('Copy this token now. It is shown only once and cannot be retrieved later.')),
+            h('div.row', valueBox, h('button', { type: 'button', onclick: () => copy(data.value) }, t('Copy'))),
+            h('button.link', { type: 'button', onclick: () => mount(result) }, t('I have stored it — hide')),
           ),
         );
         label.value = '';
         expires.value = '';
-        toast('Token issued.');
+        toast(t('Token issued.'));
         form.dispatchEvent(new CustomEvent('issued', { detail: data.token }));
       }),
     },
-    h('h3', 'Issue a project token'),
-    project && h('label', 'Project', project),
-    h('label', 'Access', access),
-    h('label', 'Label', label),
-    h('label', 'Expires (end of day; empty = never)', expires),
-    h('p.muted', 'The expiry is fixed at issuance and cannot be changed. Tokens are never rotated; issue a new one.'),
-    h('button.primary', { type: 'submit' }, 'Issue'),
+    h('h3', t('Issue a project token')),
+    project && h('label', t('Project'), project),
+    h('label', t('Access'), access),
+    h('label', t('Label'), label),
+    h('label', t('Expires (end of day; empty = never)'), expires),
+    h(
+      'p.muted',
+      t('The expiry is fixed at issuance and cannot be changed. Tokens are never rotated; issue a new one.'),
+    ),
+    h('button.primary', { type: 'submit' }, t('Issue')),
     result,
   );
   return form;
 }
 
 function tokenTable(tokens, projectsById, onChange) {
-  if (tokens.length === 0) return h('p.muted', 'No tokens.');
+  if (tokens.length === 0) return h('p.muted', t('No tokens.'));
   const now = Date.now();
-  const status = (t) =>
-    t.revoked_at ? 'revoked' : t.expires_at && new Date(t.expires_at).getTime() <= now ? 'expired' : 'active';
+  const status = (token) =>
+    token.revoked_at
+      ? 'revoked'
+      : token.expires_at && new Date(token.expires_at).getTime() <= now
+        ? 'expired'
+        : 'active';
+  const statusText = { active: t('active'), revoked: t('revoked'), expired: t('expired') };
   return h(
     'table.list',
     h(
       'thead',
       h(
         'tr',
-        h('th', 'Label'),
-        h('th', 'Project'),
-        h('th', 'Access'),
-        h('th', 'Status'),
-        h('th', 'Created'),
-        h('th', 'Expires'),
-        h('th', 'Last used'),
+        h('th', t('Label')),
+        h('th', t('Project')),
+        h('th', t('Access')),
+        h('th', t('Status')),
+        h('th', t('Created')),
+        h('th', t('Expires')),
+        h('th', t('Last used')),
         h('th', ''),
       ),
     ),
     h(
       'tbody',
-      tokens.map((t) =>
+      tokens.map((token) =>
         h(
           'tr',
-          { class: status(t) === 'active' ? '' : 'dim' },
-          h('td', t.label || '—'),
+          { class: status(token) === 'active' ? '' : 'dim' },
+          h('td', token.label || '—'),
           h(
             'td',
-            t.scope === 'admin'
-              ? 'admin login'
+            token.scope === 'admin'
+              ? t('admin login')
               : h(
                   'a',
-                  { href: `#/admin/project/${t.project_id}` },
-                  projectsById.get(t.project_id) ?? t.project_id.slice(0, 8),
+                  { href: `#/admin/project/${token.project_id}` },
+                  projectsById.get(token.project_id) ?? token.project_id.slice(0, 8),
                 ),
           ),
-          h('td', t.access ?? 'admin'),
-          h('td', status(t)),
-          h('td', fmtTime(t.created_at)),
-          h('td', t.expires_at ? fmtTime(t.expires_at) : 'never'),
-          h('td', fmtTime(t.last_used_at)),
+          h('td', token.access ?? 'admin'),
+          h('td', statusText[status(token)]),
+          h('td', fmtTime(token.created_at)),
+          h('td', token.expires_at ? fmtTime(token.expires_at) : t('never')),
+          h('td', fmtTime(token.last_used_at)),
           h(
             'td',
-            status(t) === 'active' &&
+            status(token) === 'active' &&
               h(
                 'button.small.danger',
                 {
                   onclick: action(async () => {
-                    if (!confirm(`Revoke token "${t.label || t.id}"? Clients using it stop working at once.`)) return;
-                    await api(`/admin/tokens/${t.id}/revoke`, { method: 'POST' });
-                    toast('Revoked.');
+                    if (
+                      !confirm(
+                        t('Revoke token "{name}"? Clients using it stop working at once.', {
+                          name: token.label || token.id,
+                        }),
+                      )
+                    )
+                      return;
+                    await api(`/admin/tokens/${token.id}/revoke`, { method: 'POST' });
+                    toast(t('Revoked.'));
                     onChange();
                   }),
                 },
-                'Revoke',
+                t('Revoke'),
               ),
           ),
         ),
@@ -158,16 +174,16 @@ function tokenTable(tokens, projectsById, onChange) {
 async function projectsView() {
   requireAdmin();
   const { data } = await api('/admin/projects');
-  const description = h('input', { placeholder: 'description, e.g. the target Git repository' });
-  const aliases = h('input', { placeholder: 'aliases, comma-separated' });
+  const description = h('input', { placeholder: t('description, e.g. the target Git repository') });
+  const aliases = h('input', { placeholder: t('aliases, comma-separated') });
   return h(
     'section',
-    h('h1', 'Projects'),
+    h('h1', t('Projects')),
     data.projects.length === 0
-      ? h('p.muted', 'No projects yet.')
+      ? h('p.muted', t('No projects yet.'))
       : h(
           'table.list',
-          h('thead', h('tr', h('th', 'Project'), h('th', 'Description'), h('th', 'Created'))),
+          h('thead', h('tr', h('th', t('Project')), h('th', t('Description')), h('th', t('Created')))),
           h(
             'tbody',
             data.projects.map((p) =>
@@ -189,15 +205,15 @@ async function projectsView() {
             method: 'POST',
             body: { description: description.value, aliases: splitList(aliases.value) },
           });
-          toast('Project created with its default repository.');
+          toast(t('Project created with its default repository.'));
           navigate(`#/admin/project/${created.project.id}`);
         }),
       },
-      h('h3', 'New project'),
-      h('p.muted', 'Creates the project and its own private default repository, granted with write.'),
-      h('label', 'Description', description),
-      h('label', 'Aliases', aliases),
-      h('button.primary', { type: 'submit' }, 'Create'),
+      h('h3', t('New project')),
+      h('p.muted', t('Creates the project and its own private default repository, granted with write.')),
+      h('label', t('Description'), description),
+      h('label', t('Aliases'), aliases),
+      h('button.primary', { type: 'submit' }, t('Create')),
     ),
   );
 }
@@ -231,9 +247,9 @@ async function projectView({ pid }) {
 
   return h(
     'section',
-    h('p.crumbs', h('a', { href: '#/admin/projects' }, 'Projects'), ' / ', projectLabel(project)),
+    h('p.crumbs', h('a', { href: '#/admin/projects' }, t('Projects')), ' / ', projectLabel(project)),
     h('h1', projectLabel(project)),
-    h('p', h('code', project.id), ' ', h('button.link', { onclick: () => copy(project.id) }, 'copy')),
+    h('p', h('code', project.id), ' ', h('button.link', { onclick: () => copy(project.id) }, t('copy'))),
     h(
       'form.card',
       {
@@ -243,30 +259,30 @@ async function projectView({ pid }) {
             method: 'PATCH',
             body: { description: description.value, aliases: splitList(aliases.value) },
           });
-          toast('Saved.');
+          toast(t('Saved.'));
           reload();
         }),
       },
-      h('h3', 'Details'),
-      h('label', 'Description', description),
-      h('label', 'Aliases', aliases),
+      h('h3', t('Details')),
+      h('label', t('Description'), description),
+      h('label', t('Aliases'), aliases),
       h(
         'p',
-        'Default repository: ',
+        t('Default repository: '),
         h(
           'a',
           { href: `#/admin/repo/${project.default_repository_id}` },
           repoLabel(reposById.get(project.default_repository_id)),
         ),
       ),
-      h('button.primary', { type: 'submit' }, 'Save'),
+      h('button.primary', { type: 'submit' }, t('Save')),
     ),
-    h('h2', 'Grants'),
+    h('h2', t('Grants')),
     grants.length === 0
-      ? h('p.muted', 'No grants.')
+      ? h('p.muted', t('No grants.'))
       : h(
           'table.list',
-          h('thead', h('tr', h('th', 'Repository'), h('th', 'Visibility'), h('th', 'Access'), h('th', ''))),
+          h('thead', h('tr', h('th', t('Repository')), h('th', t('Visibility')), h('th', t('Access')), h('th', ''))),
           h(
             'tbody',
             grants.map((g) => {
@@ -279,7 +295,7 @@ async function projectView({ pid }) {
                     method: 'PUT',
                     body: { access: select.value },
                   });
-                  toast('Access changed.');
+                  toast(t('Access changed.'));
                 }),
               );
               return h(
@@ -287,8 +303,8 @@ async function projectView({ pid }) {
                 h(
                   'td',
                   h('a', { href: `#/admin/repo/${g.repository_id}` }, repoLabel(repo)),
-                  repo?.deleted_at && h('span.badge.danger', 'deleted'),
-                  g.repository_id === project.default_repository_id && h('span.badge', 'default'),
+                  repo?.deleted_at && h('span.badge.danger', t('deleted')),
+                  g.repository_id === project.default_repository_id && h('span.badge', t('default')),
                 ),
                 h('td', repo?.visibility ?? '?'),
                 h('td', select),
@@ -300,15 +316,15 @@ async function projectView({ pid }) {
                       onclick: action(async () => {
                         const warning =
                           g.repository_id === project.default_repository_id
-                            ? ' This is the project’s default repository: it will no longer be able to write there.'
+                            ? t(' This is the project’s default repository: it will no longer be able to write there.')
                             : '';
-                        if (!confirm(`Remove this grant?${warning}`)) return;
+                        if (!confirm(t('Remove this grant?') + warning)) return;
                         await api(`/admin/grants/${pid}/${g.repository_id}`, { method: 'DELETE' });
-                        toast('Grant removed.');
+                        toast(t('Grant removed.'));
                         reload();
                       }),
                     },
-                    'Remove',
+                    t('Remove'),
                   ),
                 ),
               );
@@ -325,16 +341,16 @@ async function projectView({ pid }) {
               method: 'PUT',
               body: { access: grantAccess.value },
             });
-            toast('Grant added.');
+            toast(t('Grant added.'));
             reload();
           }),
         },
-        'Grant ',
+        t('Grant '),
         grantRepo,
         grantAccess,
-        h('button', { type: 'submit' }, 'Add'),
+        h('button', { type: 'submit' }, t('Add')),
       ),
-    h('h2', 'Tokens'),
+    h('h2', t('Tokens')),
     tokensBox,
     issue,
   );
@@ -349,13 +365,13 @@ async function reposView(_params, query) {
   const visibility = h(
     'select',
     h('option', { value: 'private' }, 'private'),
-    h('option', { value: 'public' }, 'public (anyone can read)'),
+    h('option', { value: 'public' }, t('public (anyone can read)')),
   );
   const description = h('input');
-  const aliases = h('input', { placeholder: 'comma-separated' });
+  const aliases = h('input', { placeholder: t('comma-separated') });
   return h(
     'section',
-    h('h1', 'Repositories'),
+    h('h1', t('Repositories')),
     h(
       'label.inline',
       h('input', {
@@ -363,11 +379,14 @@ async function reposView(_params, query) {
         checked: showDeleted,
         onchange: (e) => navigate(`#/admin/repos${e.target.checked ? '?deleted=1' : ''}`),
       }),
-      ' show deleted',
+      t(' show deleted'),
     ),
     h(
       'table.list',
-      h('thead', h('tr', h('th', 'Repository'), h('th', 'Visibility'), h('th', 'Description'), h('th', 'Created'))),
+      h(
+        'thead',
+        h('tr', h('th', t('Repository')), h('th', t('Visibility')), h('th', t('Description')), h('th', t('Created'))),
+      ),
       h(
         'tbody',
         repos.map((r) =>
@@ -377,7 +396,7 @@ async function reposView(_params, query) {
             h(
               'td',
               h('a', { href: `#/admin/repo/${r.id}` }, repoLabel(r)),
-              r.deleted_at && h('span.badge.danger', 'deleted'),
+              r.deleted_at && h('span.badge.danger', t('deleted')),
             ),
             h('td', r.visibility),
             h('td', r.description),
@@ -395,15 +414,15 @@ async function reposView(_params, query) {
             method: 'POST',
             body: { visibility: visibility.value, description: description.value, aliases: splitList(aliases.value) },
           });
-          toast('Repository created.');
+          toast(t('Repository created.'));
           navigate(`#/admin/repo/${data.repository.id}`);
         }),
       },
-      h('h3', 'New repository'),
-      h('label', 'Visibility', visibility),
-      h('label', 'Description', description),
-      h('label', 'Aliases', aliases),
-      h('button.primary', { type: 'submit' }, 'Create'),
+      h('h3', t('New repository')),
+      h('label', t('Visibility'), visibility),
+      h('label', t('Description'), description),
+      h('label', t('Aliases'), aliases),
+      h('button.primary', { type: 'submit' }, t('Create')),
     ),
   );
 }
@@ -424,36 +443,37 @@ async function repoAdminView({ rid }) {
 
   return h(
     'section',
-    h('p.crumbs', h('a', { href: '#/admin/repos' }, 'Repositories'), ' / ', repoLabel(repo)),
-    h('h1', repoLabel(repo), repo.deleted_at && h('span.badge.danger', 'deleted')),
-    h('p', h('code', repo.id), ' ', h('button.link', { onclick: () => copy(repo.id) }, 'copy')),
-    !repo.deleted_at && h('p', h('a', { href: `#/repo/${rid}` }, 'Browse items')),
-    defaultOf.length > 0 && h('p.muted', `Default repository of: ${defaultOf.map(projectLabel).join(', ')}`),
+    h('p.crumbs', h('a', { href: '#/admin/repos' }, t('Repositories')), ' / ', repoLabel(repo)),
+    h('h1', repoLabel(repo), repo.deleted_at && h('span.badge.danger', t('deleted'))),
+    h('p', h('code', repo.id), ' ', h('button.link', { onclick: () => copy(repo.id) }, t('copy'))),
+    !repo.deleted_at && h('p', h('a', { href: `#/repo/${rid}` }, t('Browse items'))),
+    defaultOf.length > 0 &&
+      h('p.muted', t('Default repository of: {projects}', { projects: defaultOf.map(projectLabel).join(', ') })),
     h(
       'form.card',
       {
         onsubmit: action(async (event) => {
           event.preventDefault();
           if (visibility.value === 'public' && repo.visibility !== 'public') {
-            if (!confirm('Make this repository public? Anyone, without a token, will be able to read it.')) return;
+            if (!confirm(t('Make this repository public? Anyone, without a token, will be able to read it.'))) return;
           }
           await api(`/admin/repos/${rid}`, {
             method: 'PATCH',
             body: { visibility: visibility.value, description: description.value, aliases: splitList(aliases.value) },
           });
-          toast('Saved.');
+          toast(t('Saved.'));
           reload();
         }),
       },
-      h('h3', 'Details'),
-      h('label', 'Visibility', visibility),
-      h('label', 'Description', description),
-      h('label', 'Aliases', aliases),
-      h('button.primary', { type: 'submit' }, 'Save'),
+      h('h3', t('Details')),
+      h('label', t('Visibility'), visibility),
+      h('label', t('Description'), description),
+      h('label', t('Aliases'), aliases),
+      h('button.primary', { type: 'submit' }, t('Save')),
     ),
-    h('h2', 'Granted to'),
+    h('h2', t('Granted to')),
     grants.length === 0
-      ? h('p.muted', 'No project has a grant. Add grants from a project’s page.')
+      ? h('p.muted', t('No project has a grant. Add grants from a project’s page.'))
       : h(
           'ul',
           grants.map((g) =>
@@ -476,29 +496,30 @@ async function repoAdminView({ rid }) {
             {
               onclick: action(async () => {
                 await api(`/admin/repos/${rid}/restore`, { method: 'POST' });
-                toast('Restored.');
+                toast(t('Restored.'));
                 reload();
               }),
             },
-            'Restore repository',
+            t('Restore repository'),
           )
         : h(
             'button.danger',
             {
               onclick: action(async () => {
-                const extra = defaultOf.length ? ' It is a project’s default repository.' : '';
+                const extra = defaultOf.length ? t(' It is a project’s default repository.') : '';
                 if (
                   !confirm(
-                    `Delete this repository? Its items disappear for everyone but the admin; it can be restored.${extra}`,
+                    t('Delete this repository? Its items disappear for everyone but the admin; it can be restored.') +
+                      extra,
                   )
                 )
                   return;
                 await api(`/admin/repos/${rid}`, { method: 'DELETE' });
-                toast('Deleted.');
+                toast(t('Deleted.'));
                 reload();
               }),
             },
-            'Delete repository',
+            t('Delete repository'),
           ),
     ),
   );
@@ -514,7 +535,7 @@ async function tokensView() {
   const projectTokens = data.tokens.filter((t) => t.scope === 'project');
   const issue = projectData.projects.length
     ? issueTokenForm(projectData.projects)
-    : h('p.muted', 'Create a project first.');
+    : h('p.muted', t('Create a project first.'));
   const box = h('div', tokenTable(projectTokens, names, reload));
   issue.addEventListener?.('issued', async () => {
     const { data: fresh } = await api('/admin/tokens');
@@ -527,7 +548,7 @@ async function tokensView() {
       ),
     );
   });
-  return h('section', h('h1', 'Project tokens'), box, issue);
+  return h('section', h('h1', t('Project tokens')), box, issue);
 }
 
 async function deletedView() {
@@ -537,12 +558,22 @@ async function deletedView() {
   const deletedRepos = repos.filter((r) => r.deleted_at);
   return h(
     'section',
-    h('h1', 'Deleted items'),
+    h('h1', t('Deleted items')),
     data.items.length === 0
-      ? h('p.muted', 'No deleted items.')
+      ? h('p.muted', t('No deleted items.'))
       : h(
           'table.list',
-          h('thead', h('tr', h('th', 'Item'), h('th', 'Kind'), h('th', 'Repository'), h('th', 'Deleted'), h('th', ''))),
+          h(
+            'thead',
+            h(
+              'tr',
+              h('th', t('Item')),
+              h('th', t('Kind')),
+              h('th', t('Repository')),
+              h('th', t('Deleted')),
+              h('th', ''),
+            ),
+          ),
           h(
             'tbody',
             data.items.map((i) =>
@@ -566,24 +597,28 @@ async function deletedView() {
                     {
                       onclick: action(async () => {
                         await api(`/admin/repos/${i.repository_id}/items/${i.item_id}/restore`, { method: 'POST' });
-                        toast('Restored.');
+                        toast(t('Restored.'));
                         navigate(location.hash);
                       }),
                     },
-                    'Restore',
+                    t('Restore'),
                   ),
                 ),
               ),
             ),
           ),
         ),
-    h('h2', 'Deleted repositories'),
+    h('h2', t('Deleted repositories')),
     deletedRepos.length === 0
-      ? h('p.muted', 'None.')
+      ? h('p.muted', t('None.'))
       : h(
           'ul',
           deletedRepos.map((r) =>
-            h('li', h('a', { href: `#/admin/repo/${r.id}` }, repoLabel(r)), ` — deleted ${fmtTime(r.deleted_at)}`),
+            h(
+              'li',
+              h('a', { href: `#/admin/repo/${r.id}` }, repoLabel(r)),
+              t(' — deleted {time}', { time: fmtTime(r.deleted_at) }),
+            ),
           ),
         ),
   );

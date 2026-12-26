@@ -4,6 +4,7 @@ import { markdown } from '@codemirror/lang-markdown';
 import { EditorState } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
 import { basicSetup } from 'codemirror';
+import { editorPhrases } from './i18n.js';
 
 const isMarkdown = (path) => /\.(md|markdown)$/i.test(path);
 
@@ -16,7 +17,13 @@ export function createEditor(parent, { onChange } = {}) {
   const stateFor = (path, text) =>
     EditorState.create({
       doc: text,
-      extensions: [basicSetup, EditorView.lineWrapping, listener, ...(isMarkdown(path) ? [markdown()] : [])],
+      extensions: [
+        basicSetup,
+        EditorState.phrases.of(editorPhrases),
+        EditorView.lineWrapping,
+        listener,
+        ...(isMarkdown(path) ? [markdown()] : []),
+      ],
     });
   const view = new EditorView({ parent, state: stateFor('', '') });
 
