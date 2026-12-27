@@ -1,0 +1,7 @@
+# Only what the image needs; everything else (data/, .git, env files, …) never reaches the builder.
+*
+!package.json
+!package-lock.json
+!src
+!web
+src/**/*.test.ts

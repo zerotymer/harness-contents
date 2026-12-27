@@ -2,7 +2,7 @@
 
 > 이 문서는 `DEPLOY.md`의 한국어 번역본이다. 내용이 다르면 `DEPLOY.md`가 기준이며, 두 문서는 함께 맞춘다.
 
-리눅스 호스트 한 대에서 서비스를 운영하는 방법: 설치, 설정, TLS 리버스 프록시, 첫 프로젝트와 토큰 만들기, fail2ban 연동, 데이터베이스 백업. 아래에서 말하는 예시 파일은 [`deploy/`](../deploy/)에 있다. 명세 참조(§)는 [SPEC_ko.md](SPEC_ko.md)를 가리킨다.
+리눅스 호스트 한 대에서 서비스를 운영하는 방법: 설치, 설정, TLS 리버스 프록시, 첫 프로젝트와 토큰 만들기, fail2ban 연동, 데이터베이스 백업. 아래에서 말하는 예시 파일은 [`deploy/`](../deploy/)에 있다. 2~4절은 systemd로 Node를 직접 실행하는 방법이고, Docker로 실행하려면 [13절](#13-docker)을 본다. 명세 참조(§)는 [SPEC_ko.md](SPEC_ko.md)를 가리킨다.
 
 ## 1. 개요
 
@@ -249,3 +249,54 @@ journalctl -u hcs -n 5
 | 저장할 때 `413` | 항목이 크기 제한(명세 §7-1)을 넘었거나, 프록시의 본문 제한이 `HCS_MAX_REQUEST_BYTES`보다 작다. |
 | 브라우저 MCP 클라이언트가 `403`을 받는다 | 그 출처가 `HCS_ALLOWED_ORIGINS`에 없다. |
 | `database schema version N is newer than this server` | 코드가 데이터베이스보다 오래되었다. 코드를 올리거나 맞는 백업을 복원한다. |
+
+## 13. Docker
+
+2~4절 대신 쓸 수 있는 방법이다. 같은 서비스를 이 저장소에서 빌드한 컨테이너로 실행한다([`Dockerfile`](../Dockerfile), [`deploy/docker/compose.yaml`](../deploy/docker/compose.yaml)). 호스트에 Node는 필요 없고 Docker Engine 25 이상과 Compose 2.30 이상이 필요하다. 설정 파일, 디렉터리, 리버스 프록시, fail2ban, logrotate는 systemd 방식과 같아서 서로 바꿔 쓸 수 있다. 단, **한 데이터베이스에 두 방식을 동시에 실행하지 않는다.**
+
+**로컬에서 써 보기**(데이터는 이름 있는 볼륨에 둔다):
+
+```sh
+docker build -t harness-contents .
+docker run --rm -p 127.0.0.1:7878:7878 -e HCS_ADMIN_PASSWORD='a-long-local-password' \
+  -v hcs-data:/var/lib/hcs harness-contents
+# → http://127.0.0.1:7878/ui/
+```
+
+**설치.** 사용자, 디렉터리, `/opt/hcs`는 2절대로 만들고(`npm ci`는 생략), `/etc/hcs/hcs.env`는 3절대로 만든다. 그다음:
+
+```sh
+cd /opt/hcs
+# 컨테이너는 디렉터리 소유자로 실행된다.
+printf 'HCS_UID=%s\nHCS_GID=%s\n' "$(id -u hcs)" "$(id -g hcs)" | sudo tee deploy/docker/.env
+sudo docker compose -f deploy/docker/compose.yaml up -d --build --wait
+curl -s http://127.0.0.1:7878/health
+```
+
+- **설정.** `hcs.env`의 값은 적힌 그대로 쓰이므로 따옴표로 감싸지 않는다. `HCS_BIND`, `HCS_DB_PATH`, `HCS_LOG_FILE`, `HCS_TRUSTED_PROXIES`는 Compose 파일이 정하며 `hcs.env`보다 우선한다. 값을 바꾼 뒤에는 `up -d --force-recreate`를 실행한다. `restart`는 파일을 다시 읽지 않는다. `deploy/docker/.env`에서 `HCS_PORT`(호스트 포트), `HCS_ENV_FILE`, `HCS_DATA_DIR`, `HCS_LOG_DIR`, `HCS_BACKUP_DIR`도 바꿀 수 있다.
+- **공개 범위.** 포트는 호스트의 `127.0.0.1`에만 공개한다. Docker가 공개한 포트는 ufw 같은 호스트 방화벽을 우회하므로 그대로 둔다. 시작할 때 `0.0.0.0`이 루프백이 아니라는 경고가 나오는 것은 정상이다. 컨테이너 안의 주소다.
+- **클라이언트 주소.** 호스트의 프록시는 네트워크 게이트웨이 `172.30.78.1`에서 온 것으로 보인다. Compose 파일이 이 주소를 고정하고 신뢰한다. 이 서브넷이 다른 네트워크와 겹치면 서브넷, 게이트웨이, `HCS_TRUSTED_PROXIES`를 함께 바꾼다. 프록시가 호스트에서 실행되는 한 fail2ban은 그대로 동작한다.
+- **데이터.** 모두 마운트한 디렉터리에 있다. 컨테이너 자체는 읽기 전용이며 지우고 다시 만들어도 된다. 데이터베이스 디렉터리는 로컬 디스크에 둔다(SQLite의 WAL은 네트워크 파일 시스템에서 동작하지 않는다).
+- **로그.** `sudo docker compose -f deploy/docker/compose.yaml logs`(최대 10 MB 파일 3개)와, 전과 같이 `/var/log/hcs/hcs.log`에 남는다.
+
+**백업:**
+
+```sh
+sudo docker compose -f deploy/docker/compose.yaml exec -T hcs \
+  node src/backup.ts /var/backups/hcs/hcs-$(date +%Y%m%d).db
+```
+
+매일 백업하려면 9절의 타이머를 Docker용 서비스 유닛과 함께 설치한다: `sudo cp deploy/docker/hcs-backup.service deploy/hcs-backup.timer /etc/systemd/system/`. 복원은 9절을 따르되 `systemctl stop`과 `start` 대신 `docker compose … stop`과 `up -d`를 쓴다.
+
+**업그레이드**(새 태그가 없어도 기본 이미지의 보안 업데이트를 위해 가끔 실행한다):
+
+```sh
+cd /opt/hcs
+sudo docker compose -f deploy/docker/compose.yaml exec -T hcs \
+  node src/backup.ts /var/backups/hcs/pre-upgrade-$(date +%Y%m%d).db
+sudo git fetch --tags && sudo git checkout <new tag>
+sudo docker compose -f deploy/docker/compose.yaml build --pull
+sudo docker compose -f deploy/docker/compose.yaml up -d --wait
+```
+
+**systemd에서 옮기기:** `sudo systemctl disable --now hcs`를 실행하고, 위 설치 단계를 `deploy/docker/.env`부터 따른다. 되돌릴 때는 `docker compose … down` 다음에 `sudo systemctl enable --now hcs`를 실행한다.

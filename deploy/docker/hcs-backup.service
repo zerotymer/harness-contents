@@ -1,0 +1,13 @@
+# /etc/systemd/system/hcs-backup.service — the Docker variant: one online backup, run inside the container
+# (by hcs-backup.timer, which is the same for both setups).
+[Unit]
+Description=Back up the harness contents database (Docker)
+Requires=docker.service
+After=docker.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/hcs
+ExecStart=/bin/sh -c 'exec /usr/bin/docker compose -f deploy/docker/compose.yaml exec -T hcs node src/backup.ts "/var/backups/hcs/hcs-$(date +%%Y%%m%%d-%%H%%M%%S).db"'
+# Keep 30 days of backups.
+ExecStartPost=/usr/bin/find /var/backups/hcs -name 'hcs-*.db' -mtime +30 -delete

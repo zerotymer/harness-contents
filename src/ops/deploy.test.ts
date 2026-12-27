@@ -1,7 +1,9 @@
 // The example deployment files (deploy/) stay in step with the code and the spec.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { dirname } from 'node:path';
 import { describe, test } from 'node:test';
+import { parse } from 'yaml';
 import { formatAuthFailure } from '../auth/log.ts';
 import { loadConfig } from '../config.ts';
 
@@ -57,6 +59,42 @@ describe('deployment examples', () => {
         assert.ok(spec.includes(line), `spec has: ${line}`);
       }
     }
+  });
+
+  test('the Compose file publishes on loopback only and overrides hcs.env with the paths it mounts', () => {
+    const compose = parse(read('deploy/docker/compose.yaml'));
+    const hcs = compose.services.hcs;
+    const config = loadConfig(hcs.environment);
+    for (const port of hcs.ports) assert.match(port, /^127\.0\.0\.1:.+:\d+$/);
+    assert.ok(hcs.ports[0].endsWith(`:${config.port}`));
+    // Requests from a proxy on the host arrive from the gateway of the fixed network.
+    assert.deepEqual(config.trustedProxies, [compose.networks.default.ipam.config[0].gateway]);
+    const targets = hcs.volumes.map((v: { target: string }) => v.target);
+    assert.deepEqual(targets, ['/var/lib/hcs', '/var/log/hcs', '/var/backups/hcs']);
+    assert.equal(dirname(config.dbPath), targets[0]);
+    assert.equal(dirname(config.logFile ?? ''), targets[1]);
+    // The same files as the systemd setup, so the fail2ban and logrotate examples apply unchanged.
+    assert.ok(read('deploy/hcs.env.example').includes(`HCS_DB_PATH=${config.dbPath}`));
+    assert.ok(read('deploy/hcs.env.example').includes(`HCS_LOG_FILE=${config.logFile}`));
+  });
+
+  test('the image has the settings the Compose file relies on, and no secrets', () => {
+    const dockerfile = read('Dockerfile');
+    const env = Object.fromEntries([...dockerfile.matchAll(/(HCS_[A-Z_]+)=(\S+)/g)].map((m) => [m[1], m[2]]));
+    assert.deepEqual(Object.keys(env).sort(), ['HCS_BIND', 'HCS_DB_PATH']);
+    const { port } = loadConfig(env);
+    assert.ok(dockerfile.includes(`EXPOSE ${port}`));
+    assert.ok(dockerfile.includes(`http://127.0.0.1:${port}/health`));
+    assert.match(dockerfile, /^USER node$/m);
+    // An allow-list: new files stay out of the image unless named here.
+    const ignore = read('.dockerignore')
+      .split('\n')
+      .filter((l) => l && !l.startsWith('#'));
+    assert.equal(ignore[0], '*');
+    assert.deepEqual(
+      ignore.filter((l) => l.startsWith('!')),
+      ['!package.json', '!package-lock.json', '!src', '!web'],
+    );
   });
 
   test('the example environment file loads, and the logrotate/jail log path is HCS_LOG_FILE', () => {

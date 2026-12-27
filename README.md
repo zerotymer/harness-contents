@@ -21,6 +21,18 @@ HCS_ADMIN_PASSWORD='a-long-local-password' npm start
 
 데이터는 기본적으로 `data/hcs.db`(SQLite)에 저장된다.
 
+### Docker로 실행
+
+Node를 설치하지 않고 실행할 수도 있다. 데이터는 `hcs-data` 볼륨에 저장된다.
+
+```sh
+docker build -t harness-contents .
+docker run --rm -p 127.0.0.1:7878:7878 -e HCS_ADMIN_PASSWORD='a-long-local-password' \
+  -v hcs-data:/var/lib/hcs harness-contents
+```
+
+운영에는 [`deploy/docker/compose.yaml`](deploy/docker/compose.yaml)을 쓴다([배포 문서 13절](references/DEPLOY_ko.md#13-docker)).
+
 ## 접점
 
 | 접점 | 주소 | 용도 |
@@ -48,7 +60,7 @@ curl -H "Authorization: Bearer $TOKEN" "http://127.0.0.1:7878/v1/projects/$PID/i
 | `HCS_DB_PATH` | `data/hcs.db` | SQLite 데이터베이스 |
 | `HCS_ADMIN_PASSWORD` | 없음 | 관리자 비밀번호. 없거나 8자보다 짧으면 관리자 로그인이 꺼진다 |
 
-서버는 HTTP로만 통신하므로 외부에 공개할 때는 앞에 TLS 리버스 프록시를 둔다. 전체 변수, systemd·프록시·fail2ban 설정, 백업과 복원은 [배포 문서](references/DEPLOY_ko.md)를 따른다.
+서버는 HTTP로만 통신하므로 외부에 공개할 때는 앞에 TLS 리버스 프록시를 둔다. 전체 변수, systemd·Docker·프록시·fail2ban 설정, 백업과 복원은 [배포 문서](references/DEPLOY_ko.md)를 따른다.
 
 ## 개발
 

@@ -1,0 +1,54 @@
+# Harness contents service with Docker Compose (references/DEPLOY.md, section 13).
+# Uses the same files as the systemd setup: /etc/hcs/hcs.env, /var/lib/hcs, /var/log/hcs and /var/backups/hcs.
+# deploy/docker/.env must set HCS_UID and HCS_GID, the owner of those directories (`id -u hcs`, `id -g hcs`).
+name: hcs
+
+services:
+  hcs:
+    build: ../..
+    image: harness-contents
+    restart: unless-stopped
+    user: '${HCS_UID:?set HCS_UID in deploy/docker/.env}:${HCS_GID:?set HCS_GID in deploy/docker/.env}'
+    env_file:
+      # raw: values are taken literally ($ included), so do not quote them.
+      - path: ${HCS_ENV_FILE:-/etc/hcs/hcs.env}
+        format: raw
+    # These win over hcs.env.
+    environment:
+      HCS_BIND: 0.0.0.0:7878
+      HCS_DB_PATH: /var/lib/hcs/hcs.db
+      HCS_LOG_FILE: /var/log/hcs/hcs.log
+      # A reverse proxy on the host reaches the container from the network's gateway address.
+      HCS_TRUSTED_PROXIES: 172.30.78.1
+    ports:
+      # Loopback only. Docker's published ports bypass host firewalls such as ufw: never drop the address.
+      - '127.0.0.1:${HCS_PORT:-7878}:7878'
+    # Directories, not files: SQLite keeps hcs.db-wal and hcs.db-shm next to the database. Local disk only.
+    volumes:
+      - type: bind
+        source: ${HCS_DATA_DIR:-/var/lib/hcs}
+        target: /var/lib/hcs
+        bind: { create_host_path: false }
+      - type: bind
+        source: ${HCS_LOG_DIR:-/var/log/hcs}
+        target: /var/log/hcs
+        bind: { create_host_path: false }
+      - type: bind
+        source: ${HCS_BACKUP_DIR:-/var/backups/hcs}
+        target: /var/backups/hcs
+        bind: { create_host_path: false }
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ['no-new-privileges:true']
+    logging:
+      driver: json-file
+      options: { max-size: 10m, max-file: '3' }
+
+networks:
+  default:
+    ipam:
+      config:
+        # Fixed so that the gateway address above is known. If it collides with another network, change both.
+        - subnet: 172.30.78.0/24
+          gateway: 172.30.78.1
