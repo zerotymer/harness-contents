@@ -114,7 +114,7 @@ After reloading: `curl -s https://hcs.example.com/health`.
 
 ## 6. First login, project and token
 
-1. Open `https://hcs.example.com/` (it redirects to `/ui/`) and log in under **Admin** with `HCS_ADMIN_PASSWORD`. The session lasts 12 hours and is kept only in that browser tab.
+1. Open `https://hcs.example.com/` (it redirects to `/ui/`) and log in under **Admin** with `HCS_ADMIN_PASSWORD`. The session lasts 12 hours and is kept only in that browser tab. The UI language follows the browser and can be switched in the header; the menu names below are the English ones.
 2. **Projects → New project**: a description (e.g. the target Git repository) and aliases. The project's private default repository is created and granted `write` automatically (spec §4-3).
 3. On the project page, **Issue a project token**: access `read` or `write`, a label, an optional expiry date (fixed forever once issued; spec §5-2). **Copy the value now: it is shown once** and only its hash is stored.
 4. Check the token from a shell (`$PID` is the project id shown on its page):
