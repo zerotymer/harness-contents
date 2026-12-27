@@ -86,6 +86,10 @@ describe('deployment examples', () => {
     assert.ok(dockerfile.includes(`EXPOSE ${port}`));
     assert.ok(dockerfile.includes(`http://127.0.0.1:${port}/health`));
     assert.match(dockerfile, /^USER node$/m);
+    // CI tests on the Node major version the image ships.
+    const ci = parse(read('.github/workflows/ci.yml'));
+    const setup = ci.jobs.check.steps.find((s: { uses?: string }) => s.uses?.startsWith('actions/setup-node@'));
+    assert.equal(/^FROM node:(\d+)/m.exec(dockerfile)?.[1], String(setup.with['node-version']));
     // An allow-list: new files stay out of the image unless named here.
     const ignore = read('.dockerignore')
       .split('\n')

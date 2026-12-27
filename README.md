@@ -70,6 +70,8 @@ npm run check    # 타입 검사 + 린트 + 테스트
 npm run backup -- <file>   # 온라인 백업(서버 실행 중에도 가능)
 ```
 
+PR과 `main` 푸시마다 GitHub Actions가 같은 검사와 Docker 이미지 기동 시험을 실행한다. `v<버전>` 태그를 올리면 이미지를 `ghcr.io/zerotymer/harness-contents`에 게시하고 GitHub Release를 만든다([릴리스 절차](references/DEPLOY_ko.md#13-docker)).
+
 Node가 TypeScript 소스를 바로 실행하고, 웹 UI(`web/`)는 일반 JavaScript 모듈이다. 코드 구조와 작업 규칙은 [CLAUDE_ko.md](CLAUDE_ko.md)에 있다.
 
 ## 문서

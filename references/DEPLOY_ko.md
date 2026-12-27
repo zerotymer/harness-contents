@@ -299,4 +299,13 @@ sudo docker compose -f deploy/docker/compose.yaml build --pull
 sudo docker compose -f deploy/docker/compose.yaml up -d --wait
 ```
 
+직접 빌드하지 않고 **게시된 이미지 쓰기**: `deploy/docker/.env`에 `HCS_IMAGE=ghcr.io/zerotymer/harness-contents:<버전>`을 추가한다. 설치와 업그레이드에서 `build`와 `up` 대신 다음 두 명령을 쓴다(Compose 파일은 저장소에 있으므로 같은 버전의 태그도 체크아웃한다).
+
+```sh
+sudo docker compose -f deploy/docker/compose.yaml pull
+sudo docker compose -f deploy/docker/compose.yaml up -d --no-build --wait
+```
+
+**릴리스 게시**(관리자): `npm version <버전> --no-git-tag-version`으로 버전을 올려 `main`에 병합하고, 병합된 커밋에 태그를 단다: `git tag v<버전> && git push origin v<버전>`. GitHub Actions가 검사를 실행하고 이미지를 게시한 뒤(`<버전>`, `<주>.<부>`, `latest`. `1.0.0-rc.1` 같은 사전 릴리스는 자기 태그만) GitHub Release를 만든다. 태그와 `package.json`의 버전이 다르면 멈춘다. 서버가 로그인 없이 이미지를 받으려면 첫 릴리스 뒤 저장소의 **Packages**에서 패키지가 공개인지 확인한다. 이미지는 linux/amd64용이다.
+
 **systemd에서 옮기기:** `sudo systemctl disable --now hcs`를 실행하고, 위 설치 단계를 `deploy/docker/.env`부터 따른다. 되돌릴 때는 `docker compose … down` 다음에 `sudo systemctl enable --now hcs`를 실행한다.

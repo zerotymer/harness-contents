@@ -259,7 +259,7 @@ bantime  = 1h
 - MCP: `POST /mcp`(Streamable HTTP, 세션 없음). 인증 실패는 표준 `401` + `WWW-Authenticate: Bearer`(RFC 6750). `Origin`은 `HCS_ALLOWED_ORIGINS`로 검사한다.
 - 기술 스택은 지시서 0001로 §11과 같이 확정: Hono, `node:sqlite`, MCP TypeScript SDK v2, Biome, `node:test`, 빌드 단계 없음.
 - 웹 UI는 한국어와 영어를 지원한다(§6-3. 2026-12-27 추가, 지시서 0010).
-- Node 직접 실행과 함께 Docker 실행을 지원한다(§3. 2026-12-27 추가, 지시서 0011). 이미지는 레지스트리에 올리지 않고 저장소에서 빌드한다.
+- Node 직접 실행과 함께 Docker 실행을 지원한다(§3. 2026-12-27 추가, 지시서 0011). 이미지는 저장소에서 빌드하며, 버전 태그를 올리면 GitHub Actions가 `ghcr.io`에도 게시한다(지시서 0012). 서버에 릴리스를 설치하는 일은 직접 한다.
 
 ## 11. 기술 스택 (지시서 0001로 확정, 2026-11-24)
 

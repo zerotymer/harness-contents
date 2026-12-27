@@ -4,9 +4,10 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Current state
 
-Implementation follows the instructions in `instructions/` in order (0001 → 0011); each starts only when the user asks.
+Implementation follows the instructions in `instructions/` in order (0001 → 0012); each starts only when the user asks.
 
 - `references/DEPLOY.md` (`DEPLOY_ko.md`) — deployment and operations guide; the example files it uses are in `deploy/` (env, systemd units incl. a backup timer, nginx, Caddy, fail2ban, logrotate; `deploy/docker/` has the Compose file and its backup unit, built from the root `Dockerfile`; `.dockerignore` is an allow-list, so a new runtime directory must be added to both).
+- `.github/workflows/` — `ci.yml` (pull requests and `main`: `npm run check`, image build, `deploy/docker/smoke.sh`) and `release.yml` (a `v<version>` tag matching `package.json` → image on `ghcr.io` and a GitHub release).
 - `references/SPEC.md` — the agreed specification v2 (2026-11-24) and the source of truth for what to build. `references/SPEC_ko.md` is its Korean translation; keep the two in sync. If the implementation needs to differ from the spec, ask before changing either.
 - `agent-harness-tui` — the companion client (a separate Rust project). It is **not** in this repo; it generated `harness.toml`, `harness.lock.json`, `instructions/agent-db.*` and the managed block below. When available, run it from the project root; it never searches parent dirs, inits Git, commits, or pushes.
 - `CLAUDE_ko.md` — the Korean counterpart of this file. Guidance documents come in English/Korean pairs, so mirror changes made outside the managed block there.

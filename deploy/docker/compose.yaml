@@ -6,7 +6,8 @@ name: hcs
 services:
   hcs:
     build: ../..
-    image: harness-contents
+    # Built locally, or a published release: HCS_IMAGE=ghcr.io/zerotymer/harness-contents:<version> in .env.
+    image: ${HCS_IMAGE:-harness-contents}
     restart: unless-stopped
     user: '${HCS_UID:?set HCS_UID in deploy/docker/.env}:${HCS_GID:?set HCS_GID in deploy/docker/.env}'
     env_file:

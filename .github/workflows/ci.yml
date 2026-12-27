@@ -1,0 +1,39 @@
+# Checks every pull request and every push to main. release.yml runs it too, before publishing.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Typecheck, lint, test
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          # The major version of the Dockerfile's base image.
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run check
+
+  image:
+    name: Docker image
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: docker build --pull -t harness-contents .
+      - run: bash deploy/docker/smoke.sh harness-contents

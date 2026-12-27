@@ -297,4 +297,13 @@ sudo docker compose -f deploy/docker/compose.yaml build --pull
 sudo docker compose -f deploy/docker/compose.yaml up -d --wait
 ```
 
+**Use a published image** instead of building: add `HCS_IMAGE=ghcr.io/zerotymer/harness-contents:<version>` to `deploy/docker/.env`. Install and upgrade then use these two commands in place of `build` and `up` (check out the matching tag as well: the Compose file comes from there):
+
+```sh
+sudo docker compose -f deploy/docker/compose.yaml pull
+sudo docker compose -f deploy/docker/compose.yaml up -d --no-build --wait
+```
+
+**Publish a release** (maintainers): `npm version <version> --no-git-tag-version`, merge that change into `main`, then tag the merged commit: `git tag v<version> && git push origin v<version>`. GitHub Actions runs the checks, pushes the image (`<version>`, `<major>.<minor>` and `latest`; a prerelease such as `1.0.0-rc.1` only its own tag) and creates the GitHub release. It stops if the tag and `package.json` differ. After the first release, check under the repository's **Packages** that the package is public if servers should pull it without logging in. Images are for linux/amd64.
+
 **Switch from systemd:** `sudo systemctl disable --now hcs`, then the install steps from `deploy/docker/.env` on. Switching back: `docker compose … down`, then `sudo systemctl enable --now hcs`.
