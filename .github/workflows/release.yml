@@ -1,0 +1,80 @@
+# Pushing a version tag (v1.2.3, or v1.2.3-rc.1 for a prerelease) publishes the Docker image to ghcr.io and
+# creates a GitHub release. The tag must match the version in package.json.
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  ci:
+    uses: ./.github/workflows/ci.yml
+
+  publish:
+    needs: ci
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write # create the release
+      packages: write # push the image
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Work out the image tags
+        run: |
+          version=${GITHUB_REF_NAME#v}
+          expected=$(jq -r .version package.json)
+          if [[ $version != "$expected" ]]; then
+            echo "::error::tag $GITHUB_REF_NAME does not match package.json version $expected"
+            exit 1
+          fi
+          image=ghcr.io/${GITHUB_REPOSITORY,,}
+          tags=("$image:$version")
+          # A prerelease moves neither `latest` nor the minor version tag.
+          [[ $version == *-* ]] || tags+=("$image:${version%.*}" "$image:latest")
+          {
+            echo "VERSION=$version"
+            echo "IMAGE=$image"
+            echo "TAGS=${tags[*]}"
+          } >> "$GITHUB_ENV"
+
+      # The source label links the package to this repository.
+      - name: Build
+        run: |
+          docker build --pull -t "$IMAGE:$VERSION" \
+            --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+            --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+            --label "org.opencontainers.image.version=$VERSION" .
+
+      - name: Test the image that will be published
+        run: bash deploy/docker/smoke.sh "$IMAGE:$VERSION"
+
+      - name: Push to ghcr.io
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin <<< "$GH_TOKEN"
+          for tag in $TAGS; do
+            docker tag "$IMAGE:$VERSION" "$tag"
+            docker push "$tag"
+          done
+
+      # Skipped if it exists, so that a failed run can be repeated.
+      - name: Create the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then exit 0; fi
+          flags=(--verify-tag --generate-notes)
+          if [[ $VERSION == *-* ]]; then flags+=(--prerelease); fi
+          gh release create "$GITHUB_REF_NAME" "${flags[@]}" --notes "Docker image: \`$IMAGE:$VERSION\`"

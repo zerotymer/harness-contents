@@ -21,6 +21,18 @@ HCS_ADMIN_PASSWORD='a-long-local-password' npm start
 
 데이터는 기본적으로 `data/hcs.db`(SQLite)에 저장된다.
 
+### Docker로 실행
+
+Node를 설치하지 않고 실행할 수도 있다. 데이터는 `hcs-data` 볼륨에 저장된다.
+
+```sh
+docker build -t harness-contents .
+docker run --rm -p 127.0.0.1:7878:7878 -e HCS_ADMIN_PASSWORD='a-long-local-password' \
+  -v hcs-data:/var/lib/hcs harness-contents
+```
+
+운영에는 [`deploy/docker/compose.yaml`](deploy/docker/compose.yaml)을 쓴다([배포 문서 13절](references/DEPLOY_ko.md#13-docker)).
+
 ## 접점
 
 | 접점 | 주소 | 용도 |
@@ -48,7 +60,7 @@ curl -H "Authorization: Bearer $TOKEN" "http://127.0.0.1:7878/v1/projects/$PID/i
 | `HCS_DB_PATH` | `data/hcs.db` | SQLite 데이터베이스 |
 | `HCS_ADMIN_PASSWORD` | 없음 | 관리자 비밀번호. 없거나 8자보다 짧으면 관리자 로그인이 꺼진다 |
 
-서버는 HTTP로만 통신하므로 외부에 공개할 때는 앞에 TLS 리버스 프록시를 둔다. 전체 변수, systemd·프록시·fail2ban 설정, 백업과 복원은 [배포 문서](references/DEPLOY_ko.md)를 따른다.
+서버는 HTTP로만 통신하므로 외부에 공개할 때는 앞에 TLS 리버스 프록시를 둔다. 전체 변수, systemd·Docker·프록시·fail2ban 설정, 백업과 복원은 [배포 문서](references/DEPLOY_ko.md)를 따른다.
 
 ## 개발
 
@@ -57,6 +69,8 @@ npm run dev      # 파일이 바뀌면 다시 시작
 npm run check    # 타입 검사 + 린트 + 테스트
 npm run backup -- <file>   # 온라인 백업(서버 실행 중에도 가능)
 ```
+
+PR과 `main` 푸시마다 GitHub Actions가 같은 검사와 Docker 이미지 기동 시험을 실행한다. `v<버전>` 태그를 올리면 이미지를 `ghcr.io/zerotymer/harness-contents`에 게시하고 GitHub Release를 만든다([릴리스 절차](references/DEPLOY_ko.md#13-docker)).
 
 Node가 TypeScript 소스를 바로 실행하고, 웹 UI(`web/`)는 일반 JavaScript 모듈이다. 코드 구조와 작업 규칙은 [CLAUDE_ko.md](CLAUDE_ko.md)에 있다.
 

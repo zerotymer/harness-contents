@@ -1,6 +1,6 @@
 # Harness Contents Service — Deployment and Operations
 
-How to run the service on one Linux host: install, configure, put a TLS reverse proxy in front, create the first project and token, wire up fail2ban, and back up the database. The example files referred to below are in [`deploy/`](../deploy/). Korean translation: [DEPLOY_ko.md](DEPLOY_ko.md). Spec references (§) are to [SPEC.md](SPEC.md).
+How to run the service on one Linux host: install, configure, put a TLS reverse proxy in front, create the first project and token, wire up fail2ban, and back up the database. The example files referred to below are in [`deploy/`](../deploy/). Sections 2–4 run Node directly under systemd; to run in Docker instead, see [section 13](#13-docker). Korean translation: [DEPLOY_ko.md](DEPLOY_ko.md). Spec references (§) are to [SPEC.md](SPEC.md).
 
 ## 1. Overview
 
@@ -247,3 +247,63 @@ Schema migrations run automatically at startup and only move forward. An older s
 | `413` on save | The item exceeds the size limits (spec §7-1), or the proxy's body limit is lower than `HCS_MAX_REQUEST_BYTES`. |
 | A browser MCP client gets `403` | Its origin is not in `HCS_ALLOWED_ORIGINS`. |
 | `database schema version N is newer than this server` | The code is older than the database; upgrade the code or restore a matching backup. |
+
+## 13. Docker
+
+An alternative to sections 2–4: the same service in a container, built from this repository ([`Dockerfile`](../Dockerfile), [`deploy/docker/compose.yaml`](../deploy/docker/compose.yaml)). Node is not needed on the host; Docker Engine 25 or later with Compose 2.30 or later is. The settings file, the directories, the reverse proxy, fail2ban and logrotate are the same as in the systemd setup, and the two can be swapped — but **never run both on one database at the same time**.
+
+**Local trial** (data in a named volume):
+
+```sh
+docker build -t harness-contents .
+docker run --rm -p 127.0.0.1:7878:7878 -e HCS_ADMIN_PASSWORD='a-long-local-password' \
+  -v hcs-data:/var/lib/hcs harness-contents
+# → http://127.0.0.1:7878/ui/
+```
+
+**Install.** Create the user, the directories and `/opt/hcs` as in section 2 (without `npm ci`) and `/etc/hcs/hcs.env` as in section 3. Then:
+
+```sh
+cd /opt/hcs
+# The container runs as the owner of the directories.
+printf 'HCS_UID=%s\nHCS_GID=%s\n' "$(id -u hcs)" "$(id -g hcs)" | sudo tee deploy/docker/.env
+sudo docker compose -f deploy/docker/compose.yaml up -d --build --wait
+curl -s http://127.0.0.1:7878/health
+```
+
+- **Settings.** Values in `hcs.env` are taken literally: do not quote them. `HCS_BIND`, `HCS_DB_PATH`, `HCS_LOG_FILE` and `HCS_TRUSTED_PROXIES` are set by the Compose file, which wins over `hcs.env`. After a change run `up -d --force-recreate`; `restart` does not reread the file. `deploy/docker/.env` may also set `HCS_PORT` (the host port), `HCS_ENV_FILE`, `HCS_DATA_DIR`, `HCS_LOG_DIR` and `HCS_BACKUP_DIR`.
+- **Exposure.** The port is published on the host's `127.0.0.1` only. Keep it so: ports published by Docker bypass host firewalls such as ufw. The startup warning that `0.0.0.0` is not loopback is expected; it is the address inside the container.
+- **Client address.** A proxy on the host reaches the container from the network's gateway, `172.30.78.1`, which the Compose file fixes and trusts. If that subnet collides with one of yours, change the subnet, the gateway and `HCS_TRUSTED_PROXIES` together. fail2ban keeps working unchanged as long as the proxy runs on the host.
+- **Data.** Everything is in the mounted directories; the container itself is read-only and disposable. Keep the database directory on a local disk (SQLite's WAL does not work on network file systems).
+- **Logs.** `sudo docker compose -f deploy/docker/compose.yaml logs` (three files of 10 MB at most), and `/var/log/hcs/hcs.log` as before.
+
+**Backup:**
+
+```sh
+sudo docker compose -f deploy/docker/compose.yaml exec -T hcs \
+  node src/backup.ts /var/backups/hcs/hcs-$(date +%Y%m%d).db
+```
+
+For daily backups install the timer of section 9 with the Docker variant of its service: `sudo cp deploy/docker/hcs-backup.service deploy/hcs-backup.timer /etc/systemd/system/`. To restore, follow section 9 with `docker compose … stop` and `up -d` in place of `systemctl stop` and `start`.
+
+**Upgrade** (also run it now and then without a new tag, for security updates of the base image):
+
+```sh
+cd /opt/hcs
+sudo docker compose -f deploy/docker/compose.yaml exec -T hcs \
+  node src/backup.ts /var/backups/hcs/pre-upgrade-$(date +%Y%m%d).db
+sudo git fetch --tags && sudo git checkout <new tag>
+sudo docker compose -f deploy/docker/compose.yaml build --pull
+sudo docker compose -f deploy/docker/compose.yaml up -d --wait
+```
+
+**Use a published image** instead of building: add `HCS_IMAGE=ghcr.io/zerotymer/harness-contents:<version>` to `deploy/docker/.env`. Install and upgrade then use these two commands in place of `build` and `up` (check out the matching tag as well: the Compose file comes from there):
+
+```sh
+sudo docker compose -f deploy/docker/compose.yaml pull
+sudo docker compose -f deploy/docker/compose.yaml up -d --no-build --wait
+```
+
+**Publish a release** (maintainers): `npm version <version> --no-git-tag-version`, merge that change into `main`, then tag the merged commit: `git tag v<version> && git push origin v<version>`. GitHub Actions runs the checks, pushes the image (`<version>`, `<major>.<minor>` and `latest`; a prerelease such as `1.0.0-rc.1` only its own tag) and creates the GitHub release. It stops if the tag and `package.json` differ. After the first release, check under the repository's **Packages** that the package is public if servers should pull it without logging in. Images are for linux/amd64.
+
+**Switch from systemd:** `sudo systemctl disable --now hcs`, then the install steps from `deploy/docker/.env` on. Switching back: `docker compose … down`, then `sudo systemctl enable --now hcs`.

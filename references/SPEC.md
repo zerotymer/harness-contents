@@ -43,6 +43,7 @@ Manage and serve the **skills, references and guidance docs** that project agent
 - Three entry points, all using the same handlers and **the same permission checks**: **web UI (browser), REST API, MCP.** Writing through any of them requires a `write` token. Admin tokens are used only in the web UI (§5).
   - Humans edit in the web UI by default. Agents read through REST or MCP and write when permitted (where versions are bumped and released differs per team, so all three entry points support writes).
 - Binds to `127.0.0.1` by default. External exposure only when configured explicitly; TLS is handled by a reverse proxy.
+- Runs on Node directly (systemd example) or in Docker (Compose example). In the container the service listens on all of the container's interfaces, but the port is published only on the host's loopback address.
 
 ## 4. Data model
 
@@ -258,6 +259,7 @@ Multiple admins, per-team admin delegation, permanent deletion, rate limiting, p
 - MCP: `POST /mcp` (Streamable HTTP, stateless). Authentication failures return the standard `401` + `WWW-Authenticate: Bearer` (RFC 6750); `Origin` is validated against `HCS_ALLOWED_ORIGINS`.
 - Tech stack fixed per §11 after instruction 0001: Hono, `node:sqlite`, MCP TypeScript SDK v2, Biome, `node:test`, no build step.
 - The web UI supports Korean and English (§6-3; added 2026-12-27, instruction 0010).
+- Docker is supported next to running Node directly (§3; added 2026-12-27, instruction 0011). The image is built from the repository; each version tag also publishes it to `ghcr.io` through GitHub Actions (instruction 0012). Installing a release on a server stays a manual step.
 
 ## 11. Tech stack (fixed by instruction 0001, 2026-11-24)
 

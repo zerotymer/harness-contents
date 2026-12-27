@@ -1,6 +1,7 @@
 /node_modules/
 /data/
 *.db
+/deploy/docker/.env
 # agent-harness:begin agent-harness
 /.output/
 /.harness/
