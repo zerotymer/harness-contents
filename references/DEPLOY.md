@@ -205,7 +205,8 @@ Alternative with the `sqlite3` CLI: `sqlite3 /var/lib/hcs/hcs.db ".backup '/var/
 ```sh
 sudo systemctl stop hcs
 # Set the current files aside (hcs.db, hcs.db-wal, hcs.db-shm); the glob runs as hcs, who can read the directory.
-sudo -u hcs sh -c 'mkdir -p /var/lib/hcs/replaced && mv /var/lib/hcs/hcs.db* /var/lib/hcs/replaced/'
+# A new directory each time, so that an earlier restore's files are never overwritten. Delete them when no longer needed.
+sudo -u hcs sh -c 'd=/var/lib/hcs/replaced-$(date +%Y%m%d-%H%M%S) && mkdir "$d" && mv /var/lib/hcs/hcs.db* "$d"/'
 sudo install -o hcs -g hcs -m 0640 /var/backups/hcs/hcs-20261222.db /var/lib/hcs/hcs.db
 sudo systemctl start hcs
 ```
@@ -297,7 +298,20 @@ sudo docker compose -f deploy/docker/compose.yaml build --pull
 sudo docker compose -f deploy/docker/compose.yaml up -d --wait
 ```
 
-**Use a published image** instead of building: add `HCS_IMAGE=ghcr.io/zerotymer/harness-contents:<version>` to `deploy/docker/.env`. Install and upgrade then use these two commands in place of `build` and `up` (check out the matching tag as well: the Compose file comes from there):
+**Go back to the previous version** after an upgrade. The older server refuses a database migrated by a newer one (section 10), so the pre-upgrade backup is restored with it; everything saved since the upgrade is lost, as with any restore (section 9):
+
+```sh
+cd /opt/hcs
+sudo docker compose -f deploy/docker/compose.yaml stop
+# Set the current files aside, as in section 9.
+sudo -u hcs sh -c 'd=/var/lib/hcs/replaced-$(date +%Y%m%d-%H%M%S) && mkdir "$d" && mv /var/lib/hcs/hcs.db* "$d"/'
+sudo install -o hcs -g hcs -m 0640 /var/backups/hcs/pre-upgrade-<date>.db /var/lib/hcs/hcs.db
+sudo git checkout <previous tag>
+sudo docker compose -f deploy/docker/compose.yaml build
+sudo docker compose -f deploy/docker/compose.yaml up -d --wait
+```
+
+**Use a published image** instead of building: add `HCS_IMAGE=ghcr.io/zerotymer/harness-contents:<version>` to `deploy/docker/.env`. Install, upgrade and going back then use these two commands in place of `build` and `up` (set `<version>` and check out the matching tag each time: the Compose file comes from there):
 
 ```sh
 sudo docker compose -f deploy/docker/compose.yaml pull

@@ -207,7 +207,8 @@ ls -l /var/backups/hcs
 ```sh
 sudo systemctl stop hcs
 # 지금 파일(hcs.db, hcs.db-wal, hcs.db-shm)을 옆으로 옮긴다. 디렉터리를 읽을 수 있는 hcs가 glob을 펼친다.
-sudo -u hcs sh -c 'mkdir -p /var/lib/hcs/replaced && mv /var/lib/hcs/hcs.db* /var/lib/hcs/replaced/'
+# 앞선 복원 때 옮겨 둔 파일을 덮어쓰지 않도록 매번 새 디렉터리를 쓴다. 필요 없어지면 지운다.
+sudo -u hcs sh -c 'd=/var/lib/hcs/replaced-$(date +%Y%m%d-%H%M%S) && mkdir "$d" && mv /var/lib/hcs/hcs.db* "$d"/'
 sudo install -o hcs -g hcs -m 0640 /var/backups/hcs/hcs-20261222.db /var/lib/hcs/hcs.db
 sudo systemctl start hcs
 ```
@@ -299,7 +300,20 @@ sudo docker compose -f deploy/docker/compose.yaml build --pull
 sudo docker compose -f deploy/docker/compose.yaml up -d --wait
 ```
 
-직접 빌드하지 않고 **게시된 이미지 쓰기**: `deploy/docker/.env`에 `HCS_IMAGE=ghcr.io/zerotymer/harness-contents:<버전>`을 추가한다. 설치와 업그레이드에서 `build`와 `up` 대신 다음 두 명령을 쓴다(Compose 파일은 저장소에 있으므로 같은 버전의 태그도 체크아웃한다).
+업그레이드한 뒤 **이전 버전으로 되돌리기**: 더 새 서버가 마이그레이션한 데이터베이스는 옛 서버가 거부하므로(10절) 업그레이드 전 백업을 함께 복원한다. 다른 복원과 마찬가지로 업그레이드 이후에 저장한 내용은 모두 사라진다(9절).
+
+```sh
+cd /opt/hcs
+sudo docker compose -f deploy/docker/compose.yaml stop
+# 9절과 같이 지금 파일을 옆으로 옮긴다.
+sudo -u hcs sh -c 'd=/var/lib/hcs/replaced-$(date +%Y%m%d-%H%M%S) && mkdir "$d" && mv /var/lib/hcs/hcs.db* "$d"/'
+sudo install -o hcs -g hcs -m 0640 /var/backups/hcs/pre-upgrade-<날짜>.db /var/lib/hcs/hcs.db
+sudo git checkout <이전 태그>
+sudo docker compose -f deploy/docker/compose.yaml build
+sudo docker compose -f deploy/docker/compose.yaml up -d --wait
+```
+
+직접 빌드하지 않고 **게시된 이미지 쓰기**: `deploy/docker/.env`에 `HCS_IMAGE=ghcr.io/zerotymer/harness-contents:<버전>`을 추가한다. 설치, 업그레이드, 되돌리기에서 `build`와 `up` 대신 다음 두 명령을 쓴다(그때마다 `<버전>`을 바꾸고, Compose 파일은 저장소에 있으므로 같은 버전의 태그도 체크아웃한다).
 
 ```sh
 sudo docker compose -f deploy/docker/compose.yaml pull
